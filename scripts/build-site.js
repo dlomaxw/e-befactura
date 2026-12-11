@@ -5,5 +5,6 @@ const path = require('node:path');
 const out = path.resolve('dist-site');
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.resolve('public/site'), path.join(out, 'site'), { recursive: true });
-fs.copyFileSync(path.join(out, 'site', '404.html'), path.join(out, '404.html'));
+// pages at the root so /, /tarifs, … are served directly (cleanUrls); assets stay under /site/
+for (const f of fs.readdirSync(path.join(out, 'site')).filter((f) => f.endsWith('.html'))) fs.copyFileSync(path.join(out, 'site', f), path.join(out, f));
 console.log('Built', out);
