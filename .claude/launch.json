@@ -2,9 +2,13 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "peppol-demo",
+      "name": "e-befactura",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["--disable-warning=ExperimentalWarning", "src/server.js", "--data=demo-data"],
+      "runtimeArgs": [
+        "--disable-warning=ExperimentalWarning",
+        "src/server.js",
+        "--data=data"
+      ],
       "port": 3000
     }
   ]

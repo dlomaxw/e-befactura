@@ -10,8 +10,9 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/core.test.js test/api.test.js test/accounts.test.js test/billit.test.js test/admin.test.js",
-    "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
-    "billit-check": "node --disable-warning=ExperimentalWarning scripts/billit-check.js"
+    "billit-check": "node --disable-warning=ExperimentalWarning scripts/billit-check.js",
+    "create-admin": "node --disable-warning=ExperimentalWarning scripts/create-admin.js",
+    "build-site": "node scripts/build-site.js"
   },
   "license": "UNLICENSED"
 }

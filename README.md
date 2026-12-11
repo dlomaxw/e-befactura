@@ -17,10 +17,8 @@ npm start
 - Open http://127.0.0.1:3000.
 - **Each client has its own account.** A business clicks **Créer un compte / Account aanmaken**, registers its company and becomes its *owner*. Owners invite colleagues or their accountant with a role: *owner*, *member* or *viewer* (read-only). Invited users get a temporary password and must change it at first login. Users only ever see their own company's data.
 - **Platform operator**: an admin token is generated in `data/admin-token.txt` on first start (login page → "Accès administrateur"). With it you can onboard a client (company + owner account) and see all companies. Set `ALLOW_SIGNUP=0` to disable self-registration and only onboard clients yourself.
-- To load demo data instead (a company, 4 customers, 3 products, an owner login and an API key; the script prints the login):
 
 ```powershell
-$env:DATA_DIR="demo-data"; npm run seed; npm start
 ```
 
 ```powershell

@@ -31,8 +31,18 @@ test('admin panel: tokens, companies, users, requests, audit', async () => {
   const s = await call('POST', '/auth/signup', { body: { email: 'boss@client.be', password: 'motdepasse-123', company: co } });
   const client = { token: s.body.token };
   const cid = s.body.company_id;
-  // Clients cannot reach the admin panel
-  assert.equal((await call('GET', '/admin/overview', client)).status, 403);
+  // Normal users (even a company owner) and integrations cannot reach any admin function
+  const ADMIN_ROUTES = [['GET', '/admin/overview'], ['GET', '/admin/tokens'], ['POST', '/admin/tokens'], ['GET', '/admin/companies'], ['PUT', `/admin/companies/${cid}`],
+    ['POST', `/admin/companies/${cid}/api-keys`], ['GET', '/admin/users'], ['POST', '/admin/users'], ['PUT', '/admin/users/1'], ['POST', '/admin/users/1/reset-password'],
+    ['GET', '/admin/requests'], ['PUT', '/admin/requests/1'], ['GET', '/admin/audit'], ['GET', '/companies'], ['POST', '/companies']];
+  const ownerKey = (await call('POST', '/company/api-keys', { ...client, body: { name: 'shop' } })).body.key;
+  for (const [m, p] of ADMIN_ROUTES) {
+    for (const who of [client, { token: ownerKey }]) {
+      const r = await call(m, p, { ...who, body: m === 'GET' ? undefined : { name: 'x', email: 'x@x.be', disabled: true } });
+      assert.equal(r.status, 403, `${m} ${p} must be refused for normal users`);
+    }
+  }
+  assert.ok(!(await call('GET', '/session', client)).body.platform_admin, 'session does not grant admin');
 
   // Named admin token, usable instead of the bootstrap token
   const t = await call('POST', '/admin/tokens', { token: BOOT, body: { name: 'back-office', expires_days: 30 } });

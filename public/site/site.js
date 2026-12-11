@@ -1,4 +1,4 @@
-// e-BeFactura website: shared header/footer, FR/NL texts, pricing toggle, contact form.
+// e-befactura website: shared header/footer, FR/NL texts, pricing toggle, contact form.
 // Texts marked data-t (plain text) or data-th (trusted markup from this file only).
 (() => {
   'use strict';
@@ -14,9 +14,15 @@
       foot_product: 'Produit', foot_company: 'Ressources', foot_legal: 'Légal', api_docs: 'API pour développeurs', privacy: 'Confidentialité', terms: 'Conditions', made: 'Fait en Belgique · FR / NL',
 
       hero_eyebrow: 'Facturation électronique obligatoire en Belgique',
-      hero_title: 'Vos factures Peppol, <em>conformes</em> dès le premier envoi.',
-      hero_lead: 'Créez, envoyez et recevez vos factures structurées via le réseau Peppol, en français ou en néerlandais. e-BeFactura vérifie chaque facture selon les règles belges avant qu’elle parte.',
-      hero_cta1: 'Créer mon compte', hero_cta2: 'Voir les fonctionnalités',
+      hero_title: 'La facturation électronique, en toute simplicité.',
+      hero_lead: 'Créez, envoyez et suivez vos factures depuis un seul espace.',
+      hero_sub: 'Factures Peppol conformes aux règles belges, en français ou en néerlandais.',
+      hero_cta1: 'Commencer', hero_cta2: 'Voir la démo', nav_how: 'Comment ça marche',
+      trio_title: 'Gérez vos factures en trois étapes',
+      t1t: 'Créer une facture', t1d: 'Client, produits, TVA belge : tout se calcule et se vérifie avant l’envoi.',
+      t2t: 'Envoyer à vos clients', t2d: 'Via le réseau Peppol, directement dans la boîte e-facture de votre client.',
+      t3t: 'Suivre vos factures', t3d: 'Livraison, réponse du client et paiement : vous savez où en est chaque facture.',
+      mock_doc: 'Facture', preview_note: 'L’espace client ouvre bientôt. Laissez-nous vos coordonnées pour un accès prioritaire ou une démo.', preview_form: 'Le formulaire en ligne arrive bientôt. En attendant, contactez-nous via votre interlocuteur e-befactura.',
       tick1: 'Peppol BIS 3.0 · EN 16931', tick2: 'Factures en FR, NL, EN, DE', tick3: 'Sans installation',
       mock_title: 'Facture F2026-000124', mock_sent: 'Livrée via Peppol', mock_l1: 'Développement site web — 12 h', mock_l2: 'Hébergement annuel', mock_vat: 'TVA 21 %', mock_total: 'Total à payer',
       mock_f1a: 'Contrôle conformité', mock_f1b: '0 erreur · 26 règles vérifiées', mock_f2a: 'Reçue de Fournisseur SA',
@@ -96,9 +102,15 @@
       foot_product: 'Product', foot_company: 'Hulpmiddelen', foot_legal: 'Juridisch', api_docs: 'API voor ontwikkelaars', privacy: 'Privacy', terms: 'Voorwaarden', made: 'Gemaakt in België · FR / NL',
 
       hero_eyebrow: 'Verplichte e-facturatie in België',
-      hero_title: 'Uw Peppol-facturen, <em>conform</em> vanaf de eerste verzending.',
-      hero_lead: 'Maak, verzend en ontvang gestructureerde facturen via het Peppol-netwerk, in het Nederlands of het Frans. e-BeFactura controleert elke factuur volgens de Belgische regels voordat ze vertrekt.',
-      hero_cta1: 'Account aanmaken', hero_cta2: 'Functies bekijken',
+      hero_title: 'E-facturatie, eenvoudig gemaakt.',
+      hero_lead: 'Maak, verzend en volg uw facturen vanuit één plek.',
+      hero_sub: 'Peppol-facturen volgens de Belgische regels, in het Nederlands of het Frans.',
+      hero_cta1: 'Starten', hero_cta2: 'Bekijk de demo', nav_how: 'Hoe het werkt',
+      trio_title: 'Beheer uw facturen in drie stappen',
+      t1t: 'Factuur maken', t1d: 'Klant, producten, Belgische btw: alles wordt berekend en gecontroleerd vóór verzending.',
+      t2t: 'Naar uw klanten verzenden', t2d: 'Via het Peppol-netwerk, rechtstreeks in de e-factuurbox van uw klant.',
+      t3t: 'Uw facturen opvolgen', t3d: 'Levering, antwoord van de klant en betaling: u weet hoe elke factuur ervoor staat.',
+      mock_doc: 'Factuur', preview_note: 'De klantenomgeving opent binnenkort. Laat uw gegevens achter voor voorrangstoegang of een demo.', preview_form: 'Het online formulier komt binnenkort. Neem ondertussen contact op via uw e-befactura-contactpersoon.',
       tick1: 'Peppol BIS 3.0 · EN 16931', tick2: 'Facturen in NL, FR, EN, DE', tick3: 'Geen installatie',
       mock_title: 'Factuur F2026-000124', mock_sent: 'Geleverd via Peppol', mock_l1: 'Websiteontwikkeling — 12 u', mock_l2: 'Jaarlijkse hosting', mock_vat: 'Btw 21 %', mock_total: 'Te betalen',
       mock_f1a: 'Conformiteitscontrole', mock_f1b: '0 fouten · 26 regels gecontroleerd', mock_f2a: 'Ontvangen van Leverancier NV',
@@ -174,8 +186,8 @@
   const t = (k) => T[lang][k] ?? T.fr[k] ?? k;
   const page = document.body.dataset.page || 'home';
 
-  const LOGO = '<span class="logo-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg></span><span>e-Be<b>Factura</b></span>';
-  const NAV = [['home', '/', 'nav_home'], ['features', '/fonctionnalites', 'nav_features'], ['pricing', '/tarifs', 'nav_pricing'], ['law', '/peppol-2026', 'nav_law'], ['contact', '/contact', 'nav_contact']];
+  const LOGO = '<svg class="logo-mark" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f6bff"/><stop offset="1" stop-color="#0d2fa8"/></linearGradient></defs><path d="M10 3h22l13 13v21a8 8 0 0 1-8 8H10a8 8 0 0 1-8-8V11a8 8 0 0 1 8-8z" fill="url(#lg)"/><path d="M32 3v8a5 5 0 0 0 5 5h8z" fill="#3fe3f7"/><rect x="10" y="14" width="15" height="3.6" rx="1.8" fill="#fff"/><rect x="10" y="21" width="12" height="3.6" rx="1.8" fill="#fff"/><path d="M15 32l6 6 12-13" fill="none" stroke="#3fe3f7" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>e-befactura</span>';
+  const NAV = [['home', '/', 'nav_home'], ['features', '/fonctionnalites', 'nav_features'], ['how', '/#etapes', 'nav_how'], ['pricing', '/tarifs', 'nav_pricing'], ['law', '/peppol-2026', 'nav_law'], ['contact', '/contact', 'nav_contact']];
 
   function layout() {
     const head = document.createElement('header');
@@ -193,7 +205,7 @@
       <div><h4 data-t="foot_product"></h4><a href="/fonctionnalites" data-t="nav_features"></a><a href="/tarifs" data-t="nav_pricing"></a><a href="/app" data-t="login"></a></div>
       <div><h4 data-t="foot_company"></h4><a href="/peppol-2026" data-t="nav_law"></a><a href="/api/v1/openapi.json" data-t="api_docs"></a><a href="/contact" data-t="nav_contact"></a></div>
       <div><h4 data-t="foot_legal"></h4><a href="/contact" data-t="privacy"></a><a href="/contact" data-t="terms"></a></div>
-      </div><div class="legal"><span>© ${new Date().getFullYear()} e-BeFactura</span><span data-t="made"></span></div></div>`;
+      </div><div class="legal"><span>© ${new Date().getFullYear()} e-befactura</span><span data-t="made"></span></div></div>`;
     document.body.append(foot);
     document.getElementById('menuBtn').addEventListener('click', () => document.getElementById('siteNav').classList.toggle('open'));
     document.querySelectorAll('[data-l]').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.l; localStorage.setItem('lang', lang); apply(); }));
@@ -207,7 +219,7 @@
     document.querySelectorAll('[data-tp]').forEach((el) => { el.placeholder = t(el.dataset.tp); });
     document.querySelectorAll('[data-l]').forEach((b) => b.classList.toggle('on', b.dataset.l === lang));
     const title = document.querySelector('[data-title]');
-    document.title = `${title ? t(title.dataset.title) + ' · ' : ''}e-BeFactura`;
+    document.title = `${title ? t(title.dataset.title) + ' · ' : ''}e-befactura`;
     prices();
   }
 
@@ -250,4 +262,11 @@
 
   layout();
   apply();
+  fetch('/api/v1/meta', { headers: { Accept: 'application/json' } }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }).catch(() => {
+    document.body.classList.add('preview');
+    document.querySelectorAll('a[href^="/app"]').forEach((a) => { a.href = '/contact?sujet=demo'; });
+    document.querySelectorAll('a[href^="/api/"]').forEach((a) => { a.remove(); });
+    const f = document.getElementById('contactForm');
+    if (f) { f.querySelectorAll('input, select, textarea, button').forEach((x) => { x.disabled = true; }); const o = document.getElementById('contactOut'); o.className = 'notice ok'; o.dataset.t = 'preview_form'; o.textContent = t('preview_form'); }
+  });
 })();

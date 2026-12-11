@@ -161,15 +161,14 @@
           <a href="#" id="forgot">${t('forgot_pw')}</a>
           ${S.meta.signup_enabled ? html`<a href="#/signup">${t('create_account')}</a>` : ''}</div></form>
       <div id="forgotBox"></div>
-      <details style="margin-top:16px"><summary class="muted">${t('admin_access')}</summary>
-        <form id="af" style="margin-top:8px"><input id="tok" type="password" autocomplete="off" placeholder="adm_…">
-        <p class="muted">${t('login_help')}</p><button>${t('signin')}</button></form></details></div>`);
+      ${location.hash === '#/operator' ? html`<form id="af" style="margin-top:16px"><label>${t('admin_access')}</label><input id="tok" type="password" autocomplete="off" placeholder="adt_… / adm_…">
+        <div style="margin-top:8px"><button>${t('signin')}</button></div></form>` : ''}</div>`);
     $('#lf').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target.elements;
       try { signedIn(await postPublic('/auth/login', { email: f.email.value, password: f.password.value })); } catch (err) { fail(err); }
     });
-    $('#af').addEventListener('submit', async (e) => {
+    $('#af')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       S.token = $('#tok').value.trim();
       try { await loadSession(); sessionStorage.setItem('token', S.token); route(); } catch (err) { S.token = ''; fail(err); }

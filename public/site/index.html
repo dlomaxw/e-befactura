@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>e-BeFactura · Facturation électronique Peppol en Belgique</title>
+  <title>e-befactura · Facturation électronique Peppol en Belgique</title>
   <meta name="description" content="Créez, envoyez et recevez vos factures Peppol conformes en Belgique, en français ou en néerlandais.">
   <link rel="stylesheet" href="/site/site.css">
   <link rel="icon" href="/site/favicon.svg" type="image/svg+xml">
@@ -14,14 +14,15 @@
     <div class="wrap">
       <div>
         <span class="eyebrow" data-t="hero_eyebrow"></span>
-        <h1 data-th="hero_title"></h1>
+        <h1 data-t="hero_title"></h1>
         <p class="lead" data-t="hero_lead"></p>
-        <div class="hero-ctas"><a class="btn btn-primary" href="/app#/signup" data-t="hero_cta1"></a><a class="btn btn-ghost" href="/fonctionnalites" data-t="hero_cta2"></a></div>
+        <p class="muted" data-t="hero_sub" style="margin-top:-6px"></p>
+        <div class="hero-ctas"><a class="btn btn-primary" href="/app#/signup" data-t="hero_cta1" style="min-width:190px;justify-content:center"></a><a class="btn-link" href="/contact?sujet=demo" data-t="hero_cta2"></a></div>
         <ul class="ticks"><li data-t="tick1"></li><li data-t="tick2"></li><li data-t="tick3"></li></ul>
       </div>
       <div class="mock" aria-hidden="true">
         <div class="mock-card">
-          <div class="mock-top"><div><div class="mock-title" data-t="mock_title"></div><div class="muted" style="font-size:13px">0208:0403170701 → 0208:0202239951</div></div><span class="mock-chip" data-t="mock_sent"></span></div>
+          <div class="mock-top"><div><div class="mock-title" data-t="mock_doc"></div><div class="muted" data-t="mock_title" style="font-size:13px"></div><div class="muted" style="font-size:13px">0208:0403170701 → 0208:0202239951</div></div><span class="mock-chip" data-t="mock_sent"></span></div>
           <div class="mock-row"><span data-t="mock_l1"></span><span>1 140,00 €</span></div>
           <div class="mock-row"><span data-t="mock_l2"></span><span>240,00 €</span></div>
           <div class="mock-row"><span data-t="mock_vat"></span><span>289,80 €</span></div>
@@ -29,7 +30,19 @@
           <div class="mock-ogm">+++090/9337/55493+++</div>
         </div>
         <div class="mock-float f1"><span class="dot"></span><div><b data-t="mock_f1a"></b><span data-t="mock_f1b"></span></div></div>
+        <div class="mock-check"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
         <div class="mock-float f2"><div><b data-t="mock_f2a"></b>UBL · 425,00 €</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="etapes" style="padding-top:40px">
+    <div class="wrap">
+      <div class="sec-head center"><h2 data-t="trio_title"></h2></div>
+      <div class="trio">
+        <div class="card"><svg viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10h34l16 16v54a6 6 0 0 1-6 6H22a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6z" stroke="#1452e6" stroke-width="5"/><path d="M56 10v16h16" stroke="#1452e6" stroke-width="5"/><path d="M28 40h24M28 52h20M28 64h14" stroke="#1452e6" stroke-width="5"/><circle cx="70" cy="70" r="17" fill="#3fe3f7"/><path d="M70 62v16M62 70h16" stroke="#fff" stroke-width="5"/></svg><h3 data-t="t1t"></h3><p class="muted" data-t="t1d"></p></div>
+        <div class="card"><svg viewBox="0 0 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M86 14L30 44l14 8 6 26 12-18 18 8z" stroke="#1452e6" stroke-width="5"/><path d="M44 52l42-38" stroke="#1452e6" stroke-width="5"/><path d="M8 58h18M14 70h16" stroke="#3fe3f7" stroke-width="6"/></svg><h3 data-t="t2t"></h3><p class="muted" data-t="t2d"></p></div>
+        <div class="card"><svg viewBox="0 0 96 96" fill="none" stroke-linejoin="round"><rect x="14" y="56" width="16" height="26" rx="5" fill="#bfe7ff" stroke="#1452e6" stroke-width="5"/><rect x="40" y="38" width="16" height="44" rx="5" fill="#bfe7ff" stroke="#1452e6" stroke-width="5"/><rect x="66" y="14" width="16" height="68" rx="5" fill="#bfe7ff" stroke="#1452e6" stroke-width="5"/></svg><h3 data-t="t3t"></h3><p class="muted" data-t="t3d"></p></div>
       </div>
     </div>
   </section>
