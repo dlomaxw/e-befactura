@@ -9,3 +9,7 @@ node_modules/
 *.log
 dist-site/
 .vercel/
+*api*.txt
+cloudflare*.txt
+.dev.vars
+.wrangler/

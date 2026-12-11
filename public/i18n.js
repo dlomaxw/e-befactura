@@ -1,7 +1,7 @@
 // UI translations (fr / nl / en) + document labels (fr / nl / en / de) for the printed invoice.
 window.I18N = {
   fr: {
-    app: 'Facturation Peppol', login: 'Connexion', token: 'Jeton d’accès (admin ou clé API)', signin: 'Se connecter', logout: 'Déconnexion',
+    app: 'e-befactura', login: 'Connexion', token: 'Jeton d’accès (admin ou clé API)', signin: 'Se connecter', logout: 'Déconnexion',
     login_help: 'Le jeton administrateur se trouve dans data/admin-token.txt (créé au premier démarrage).',
     dashboard: 'Tableau de bord', sales: 'Ventes', purchases: 'Achats', customers: 'Clients', products: 'Produits', settings: 'Paramètres',
     company: 'Entreprise', new_company: 'Nouvelle entreprise', no_company: 'Créez d’abord une entreprise dans les paramètres.',
@@ -48,7 +48,7 @@ window.I18N = {
     prepare_box: 'Préparer pour ma boîte e-facture', manual_ready: 'UBL prêt : téléchargez-le et chargez-le dans votre boîte e-facture, puis marquez la facture comme envoyée.', mark_sent: 'Marquer comme envoyée', box_reference: 'Référence dans votre boîte (facultatif)',
   },
   nl: {
-    app: 'Peppol-facturatie', login: 'Aanmelden', token: 'Toegangstoken (admin of API-sleutel)', signin: 'Aanmelden', logout: 'Afmelden',
+    app: 'e-befactura', login: 'Aanmelden', token: 'Toegangstoken (admin of API-sleutel)', signin: 'Aanmelden', logout: 'Afmelden',
     login_help: 'Het admin-token staat in data/admin-token.txt (aangemaakt bij de eerste start).',
     dashboard: 'Dashboard', sales: 'Verkoop', purchases: 'Aankoop', customers: 'Klanten', products: 'Producten', settings: 'Instellingen',
     company: 'Onderneming', new_company: 'Nieuwe onderneming', no_company: 'Maak eerst een onderneming aan in de instellingen.',

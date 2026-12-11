@@ -19,6 +19,12 @@
       hero_sub: 'Factures Peppol conformes aux règles belges, en français ou en néerlandais.',
       hero_cta1: 'Commencer', hero_cta2: 'Voir la démo', nav_how: 'Comment ça marche',
       trio_title: 'Gérez vos factures en trois étapes',
+      who_eyebrow: 'Pour qui ?', who_title: 'Pensé pour les commerçants, indépendants et PME', who_lead: 'Boulangerie, salon, atelier ou bureau : vous facturez entre deux clients, depuis une tablette, un téléphone ou un ordinateur.',
+      who_1: 'Une facture conforme en quelques minutes, sans connaître Peppol', who_2: 'Vos factures fournisseurs arrivent toutes au même endroit', who_3: 'Votre comptable y accède directement',
+      who_alt: 'Les ventes du mois dans e-befactura, à côté des tickets de caisse',
+      dash_eyebrow: 'Tableau de bord', dash_title: 'Tout votre suivi sur un seul écran', dash_lead: 'Chiffre d’affaires, factures à encaisser, retards et factures reçues : vous voyez en un coup d’œil ce qui demande votre attention.',
+      dash_1: 'Statut Peppol de chaque facture : émise, envoyée, livrée', dash_2: 'Paiements suivis et relances au bon moment', dash_3: 'Export CSV pour votre comptable', dash_alt: 'Le tableau de bord e-befactura sur un ordinateur portable',
+      tab_title: 'Sur ordinateur, tablette ou téléphone', tab_lead: 'e-befactura fonctionne dans le navigateur, sans installation. Facturez depuis le comptoir, l’atelier ou la maison.', tab_alt: 'Une commerçante prépare une facture sur sa tablette', alt_office: 'Un entrepreneur vérifie ses chiffres au bureau', alt_shop: 'Des employés encodent les ventes à la caisse d’un magasin', alt_home: 'Une indépendante suit ses finances depuis chez elle', alt_cafe: 'Deux gérants de café vérifient leurs tickets et leurs factures',
       c_call_t: 'Appelez-nous ou écrivez sur WhatsApp', c_call_d: 'Du lundi au vendredi, en français, en néerlandais ou en anglais.', wa_btn: 'Discuter sur WhatsApp', wa_label: 'Contactez-nous sur WhatsApp', c_wa_ok: 'WhatsApp s’ouvre avec votre message : appuyez sur Envoyer pour nous le transmettre.', wa_msg: 'Bonjour, j’ai une question sur e-befactura.',
       t1t: 'Créer une facture', t1d: 'Client, produits, TVA belge : tout se calcule et se vérifie avant l’envoi.',
       t2t: 'Envoyer à vos clients', t2d: 'Via le réseau Peppol, directement dans la boîte e-facture de votre client.',
@@ -108,6 +114,12 @@
       hero_sub: 'Peppol-facturen volgens de Belgische regels, in het Nederlands of het Frans.',
       hero_cta1: 'Starten', hero_cta2: 'Bekijk de demo', nav_how: 'Hoe het werkt',
       trio_title: 'Beheer uw facturen in drie stappen',
+      who_eyebrow: 'Voor wie?', who_title: 'Gemaakt voor handelaars, zelfstandigen en kmo’s', who_lead: 'Bakkerij, salon, atelier of kantoor: u factureert tussen twee klanten door, vanaf een tablet, gsm of computer.',
+      who_1: 'Een conforme factuur in enkele minuten, zonder Peppol te kennen', who_2: 'Al uw aankoopfacturen komen op één plek binnen', who_3: 'Uw boekhouder heeft er rechtstreeks toegang toe',
+      who_alt: 'De verkopen van de maand in e-befactura, naast de kassabonnetjes',
+      dash_eyebrow: 'Dashboard', dash_title: 'Al uw opvolging op één scherm', dash_lead: 'Omzet, te innen facturen, achterstallen en ontvangen facturen: u ziet in één oogopslag wat uw aandacht vraagt.',
+      dash_1: 'Peppol-status van elke factuur: uitgegeven, verzonden, geleverd', dash_2: 'Betalingen opgevolgd en herinneringen op het juiste moment', dash_3: 'CSV-export voor uw boekhouder', dash_alt: 'Het e-befactura-dashboard op een laptop',
+      tab_title: 'Op computer, tablet of gsm', tab_lead: 'e-befactura werkt in de browser, zonder installatie. Factureer vanaf de toonbank, het atelier of thuis.', tab_alt: 'Een handelaarster maakt een factuur op haar tablet', alt_office: 'Een ondernemer controleert zijn cijfers op kantoor', alt_shop: 'Medewerkers registreren verkopen aan de kassa van een winkel', alt_home: 'Een zelfstandige volgt haar financiën van thuis uit', alt_cafe: 'Twee cafébazen controleren hun kassabonnetjes en facturen',
       c_call_t: 'Bel ons of stuur een WhatsApp', c_call_d: 'Van maandag tot vrijdag, in het Nederlands, Frans of Engels.', wa_btn: 'Chatten via WhatsApp', wa_label: 'Contacteer ons via WhatsApp', c_wa_ok: 'WhatsApp opent met uw bericht: druk op Verzenden om het ons te bezorgen.', wa_msg: 'Hallo, ik heb een vraag over e-befactura.',
       t1t: 'Factuur maken', t1d: 'Klant, producten, Belgische btw: alles wordt berekend en gecontroleerd vóór verzending.',
       t2t: 'Naar uw klanten verzenden', t2d: 'Via het Peppol-netwerk, rechtstreeks in de e-factuurbox van uw klant.',
@@ -214,6 +226,8 @@
   }
 
   function apply() {
+    document.querySelectorAll('[data-ta]').forEach((el) => { el.alt = t(el.dataset.ta); });
+    document.querySelectorAll('[data-ta-label]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.taLabel)); });
     document.documentElement.lang = lang;
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
     document.querySelectorAll('[data-th]').forEach((el) => { el.innerHTML = t(el.dataset.th); }); // trusted strings from this file
@@ -269,6 +283,12 @@
       } finally { btn.disabled = false; }
     });
   }
+
+  // play step animations only while visible
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('play', e.isIntersecting)), { threshold: 0.3 });
+    document.querySelectorAll('.step-anim, .anim-float').forEach((el) => io.observe(el));
+  } else document.querySelectorAll('.step-anim, .anim-float').forEach((el) => el.classList.add('play'));
 
   layout();
   const wa = document.createElement('a');
