@@ -193,3 +193,11 @@ table.cmp td.c { text-align: center; }
 .logo, .btn { white-space: nowrap; }
 @media (max-width: 1320px) { .site-nav a[href="/peppol-2026"], .site-nav a[href="/"] { display: none; } }
 @media (max-width: 960px) { .site-nav.open a { display: block; } }
+
+/* WhatsApp */
+.btn-wa { background: #25d366; color: #fff; border-color: #25d366; }
+.btn-wa:hover { background: #1ebe5a; }
+.wa-float { position: fixed; right: 22px; bottom: 22px; z-index: 50; width: 60px; height: 60px; border-radius: 50%; background: #25d366; display: grid; place-items: center; box-shadow: 0 12px 28px -8px rgba(0, 0, 0, .35); transition: transform .15s; }
+.wa-float:hover { transform: scale(1.07); }
+.wa-tip { position: absolute; right: 72px; white-space: nowrap; background: var(--navy); color: #fff; font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.wa-float:hover .wa-tip { opacity: 1; }

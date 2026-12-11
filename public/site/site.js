@@ -19,6 +19,7 @@
       hero_sub: 'Factures Peppol conformes aux règles belges, en français ou en néerlandais.',
       hero_cta1: 'Commencer', hero_cta2: 'Voir la démo', nav_how: 'Comment ça marche',
       trio_title: 'Gérez vos factures en trois étapes',
+      c_call_t: 'Appelez-nous ou écrivez sur WhatsApp', c_call_d: 'Du lundi au vendredi, en français, en néerlandais ou en anglais.', wa_btn: 'Discuter sur WhatsApp', wa_label: 'Contactez-nous sur WhatsApp', c_wa_ok: 'WhatsApp s’ouvre avec votre message : appuyez sur Envoyer pour nous le transmettre.', wa_msg: 'Bonjour, j’ai une question sur e-befactura.',
       t1t: 'Créer une facture', t1d: 'Client, produits, TVA belge : tout se calcule et se vérifie avant l’envoi.',
       t2t: 'Envoyer à vos clients', t2d: 'Via le réseau Peppol, directement dans la boîte e-facture de votre client.',
       t3t: 'Suivre vos factures', t3d: 'Livraison, réponse du client et paiement : vous savez où en est chaque facture.',
@@ -107,6 +108,7 @@
       hero_sub: 'Peppol-facturen volgens de Belgische regels, in het Nederlands of het Frans.',
       hero_cta1: 'Starten', hero_cta2: 'Bekijk de demo', nav_how: 'Hoe het werkt',
       trio_title: 'Beheer uw facturen in drie stappen',
+      c_call_t: 'Bel ons of stuur een WhatsApp', c_call_d: 'Van maandag tot vrijdag, in het Nederlands, Frans of Engels.', wa_btn: 'Chatten via WhatsApp', wa_label: 'Contacteer ons via WhatsApp', c_wa_ok: 'WhatsApp opent met uw bericht: druk op Verzenden om het ons te bezorgen.', wa_msg: 'Hallo, ik heb een vraag over e-befactura.',
       t1t: 'Factuur maken', t1d: 'Klant, producten, Belgische btw: alles wordt berekend en gecontroleerd vóór verzending.',
       t2t: 'Naar uw klanten verzenden', t2d: 'Via het Peppol-netwerk, rechtstreeks in de e-factuurbox van uw klant.',
       t3t: 'Uw facturen opvolgen', t3d: 'Levering, antwoord van de klant en betaling: u weet hoe elke factuur ervoor staat.',
@@ -244,6 +246,14 @@
       const out = document.getElementById('contactOut');
       const f = form.elements;
       const btn = form.querySelector('button');
+      if (document.body.classList.contains('preview')) {
+        // App not hosted yet: hand the enquiry to the admin WhatsApp line, pre-filled
+        const sel = f.topic.options[f.topic.selectedIndex];
+        const text = [t('wa_msg'), '', `${f.name.value} — ${f.company.value}`, f.email.value, f.phone.value, `[${sel ? sel.textContent : f.topic.value}]`, '', f.message.value].filter((x, i) => x || i === 1 || i === 6).join('\n');
+        window.open('https://wa.me/32465846607?text=' + encodeURIComponent(text), '_blank', 'noopener');
+        out.className = 'notice ok'; out.textContent = t('c_wa_ok');
+        return;
+      }
       btn.disabled = true;
       try {
         const r = await fetch('/api/v1/requests/contact', {
@@ -261,12 +271,18 @@
   }
 
   layout();
+  const wa = document.createElement('a');
+  wa.className = 'wa-float'; wa.target = '_blank'; wa.rel = 'noopener';
+  wa.innerHTML = '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path fill="#fff" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.5-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.7 3.7 0 0 0-1.1 2.7 6.4 6.4 0 0 0 1.3 3.4 14.6 14.6 0 0 0 5.6 5c2.1.9 2.9 1 4 .8a3.4 3.4 0 0 0 2.2-1.6 2.8 2.8 0 0 0 .2-1.6c-.1-.2-.3-.3-.6-.4z"/></svg><span class="wa-tip"></span>';
+  document.body.appendChild(wa);
+  const waSync = () => { wa.href = 'https://wa.me/32465846607?text=' + encodeURIComponent(t('wa_msg')); wa.setAttribute('aria-label', t('wa_label')); wa.querySelector('.wa-tip').textContent = t('wa_label'); };
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-l]')) setTimeout(waSync, 0); });
+  waSync();
   apply();
   fetch('/api/v1/meta', { headers: { Accept: 'application/json' } }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }).catch(() => {
     document.body.classList.add('preview');
     document.querySelectorAll('a[href^="/app"]').forEach((a) => { a.href = '/contact?sujet=demo'; });
     document.querySelectorAll('a[href^="/api/"]').forEach((a) => { a.remove(); });
     const f = document.getElementById('contactForm');
-    if (f) { f.querySelectorAll('input, select, textarea, button').forEach((x) => { x.disabled = true; }); const o = document.getElementById('contactOut'); o.className = 'notice ok'; o.dataset.t = 'preview_form'; o.textContent = t('preview_form'); }
   });
 })();

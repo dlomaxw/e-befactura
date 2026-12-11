@@ -21,7 +21,12 @@
       <div class="wide"><label for="cm" data-t="c_msg"></label><textarea id="cm" name="message" required minlength="5"></textarea></div>
       <div class="wide"><button class="btn btn-primary" data-t="c_send"></button><div id="contactOut" role="status" aria-live="polite"></div></div>
     </div></form>
-    <div class="card"><div class="icon g">✓</div><h3 data-t="c_side_t"></h3><p class="muted" data-t="c_side_d"></p><a class="btn btn-ghost btn-sm" href="/app" data-t="login"></a></div>
+    <div>
+    <div class="card"><div class="icon g">☎</div><h3 data-t="c_call_t"></h3><p class="muted" data-t="c_call_d"></p>
+      <p style="margin:10px 0 14px"><a href="tel:+32465846607" style="font-weight:800;font-size:20px;color:var(--navy)">+32 465 84 66 07</a></p>
+      <a class="btn btn-wa btn-sm" href="https://wa.me/32465846607" target="_blank" rel="noopener" data-t="wa_btn"></a></div>
+    <div class="card" style="margin-top:18px"><div class="icon g">✓</div><h3 data-t="c_side_t"></h3><p class="muted" data-t="c_side_d"></p><a class="btn btn-ghost btn-sm" href="/app" data-t="login"></a></div>
+    </div>
   </div></section>
 </main>
 <script src="/site/site.js"></script>
