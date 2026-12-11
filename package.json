@@ -1,0 +1,17 @@
+{
+  "name": "peppol-invoices",
+  "version": "1.0.0",
+  "description": "Belgian e-invoicing (Peppol BIS Billing 3.0 / EN 16931) — FR/NL, multi-company, REST API",
+  "main": "src/server.js",
+  "private": true,
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/core.test.js test/api.test.js test/accounts.test.js test/billit.test.js test/admin.test.js",
+    "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
+    "billit-check": "node --disable-warning=ExperimentalWarning scripts/billit-check.js"
+  },
+  "license": "UNLICENSED"
+}

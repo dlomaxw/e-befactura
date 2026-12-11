@@ -1,0 +1,9 @@
+data/
+demo-data/
+node_modules/
+*.db
+*.db-*
+.env
+.env.*
+.claude/settings.local.json
+*.log

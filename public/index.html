@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Facturation Peppol · Peppol-facturatie</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f3a5f'/%3E%3Cpath d='M9 8h10l4 4v12H9z' fill='%23fff'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand"><span class="logo">€</span> <span id="appName">Facturation Peppol</span></div>
+    <nav id="nav"></nav>
+    <div class="right">
+      <select id="companySel" aria-label="Company"></select>
+      <div class="lang" role="group" aria-label="Langue / Taal">
+        <button data-lang="fr">FR</button><button data-lang="nl">NL</button>
+      </div>
+      <button id="logoutBtn" class="ghost"></button>
+    </div>
+  </header>
+  <main id="view"><p class="muted">…</p></main>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="/i18n.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
