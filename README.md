@@ -79,6 +79,16 @@ $env:BILLIT_API_KEY="..."; $env:BILLIT_PARTY_ID="..."; npm run billit-check
 
 Still to confirm against the real sandbox: the exact header names (the docs show `apiKey`, and `partyID` / `contextPartyID`; they appear partly only in screenshots), the response of `sendxml` (the ID it returns), and the error body format.
 
+## Website, app and admin panel
+
+| URL | What |
+|---|---|
+| `/`, `/fonctionnalites`, `/tarifs`, `/peppol-2026`, `/contact` | Public website (FR/NL), `public/site/`. Prices are set in `PRICES` at the top of `public/site/site.js`. |
+| `/app` | The invoicing application (clients) |
+| `/app#/admin` | **Admin panel** (platform admins only): overview, client requests (contact form, forgotten passwords, support), companies (suspend, API keys, onboarding), users (create, reset password, admin rights), **admin access tokens** (`adt_…`, expiring, revocable) and audit log |
+
+Make someone a platform admin from *Administration → Utilisateurs*, or bootstrap with the token in `data/admin-token.txt`.
+
 ## API for integrators
 
 Authentication is `Authorization: Bearer pk_…` with a company API key, created in Settings. The admin token also works, combined with `X-Company-Id`. Error messages follow `Accept-Language` (fr/nl/en).

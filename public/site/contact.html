@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contact · e-BeFactura</title>
+  <link rel="stylesheet" href="/site/site.css">
+  <link rel="icon" href="/site/favicon.svg" type="image/svg+xml">
+</head>
+<body data-page="contact">
+<main>
+  <section class="page-hero"><div class="wrap"><h1 data-t="cp_title" data-title="nav_contact"></h1><p data-t="cp_lead"></p></div></section>
+  <section style="padding-top:10px"><div class="wrap cards" style="grid-template-columns:2fr 1fr;align-items:start">
+    <form id="contactForm" class="card"><div class="form-grid">
+      <div><label for="cn" data-t="c_name"></label><input id="cn" name="name" required autocomplete="name"></div>
+      <div><label for="cc" data-t="c_company"></label><input id="cc" name="company" autocomplete="organization"></div>
+      <div><label for="ce" data-t="c_email"></label><input id="ce" name="email" type="email" required autocomplete="email"></div>
+      <div><label for="cp" data-t="c_phone"></label><input id="cp" name="phone" type="tel" autocomplete="tel"></div>
+      <div class="wide"><label for="ct" data-t="c_topic"></label><select id="ct" name="topic">
+        <option value="demo" data-t="c_t_demo"></option><option value="pricing" data-t="c_t_pricing"></option><option value="access_point" data-t="c_t_ap"></option><option value="firm" data-t="c_t_firm"></option><option value="other" data-t="c_t_other"></option></select></div>
+      <div class="wide"><label for="cm" data-t="c_msg"></label><textarea id="cm" name="message" required minlength="5"></textarea></div>
+      <div class="wide"><button class="btn btn-primary" data-t="c_send"></button><div id="contactOut" role="status" aria-live="polite"></div></div>
+    </div></form>
+    <div class="card"><div class="icon g">✓</div><h3 data-t="c_side_t"></h3><p class="muted" data-t="c_side_d"></p><a class="btn btn-ghost btn-sm" href="/app" data-t="login"></a></div>
+  </div></section>
+</main>
+<script src="/site/site.js"></script>
+</body>
+</html>

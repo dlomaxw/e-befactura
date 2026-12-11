@@ -100,6 +100,7 @@ function createApi(svc, { adminToken, auth, admin, allowSignup = true }) {
   });
 
   // ---------- requests from clients ----------
+  r('POST', '/requests/contact', { public: true }, ({ body, req }) => admin.requests.contact(body, req.socket.remoteAddress));
   r('POST', '/requests/password-reset', { public: true }, ({ body, req }) => admin.requests.passwordReset(body, req.socket.remoteAddress));
   r('GET', '/company/requests', { company: true }, ({ cid }) => admin.requests.forCompany(cid));
   r('POST', '/company/requests', { company: true }, ({ cid, body, auth: a }) => admin.requests.create({ ...body, company_id: cid, user_id: a.userId || null, email: a.userId ? auth.me(a.userId).email : null }));

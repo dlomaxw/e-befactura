@@ -182,6 +182,21 @@ function createAdmin(db, svc) {
       }
       return { ok: true };
     },
+    /** Public website contact form → request queue. Rate-limited per IP. */
+    contact({ name, email, company, phone, topic, message }, ip = '') {
+      const now = Date.now();
+      const key = 'contact|' + ip;
+      const list = (recentFailures.get(key) || []).filter((t) => now - t < 3600e3);
+      if (list.length >= 5) throw new AppError(429, 'too_many_attempts', M('Trop de demandes. Réessayez plus tard.', 'Te veel aanvragen. Probeer later opnieuw.', 'Too many requests. Try again later.'));
+      email = String(email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError(400, 'invalid_email', M('Adresse e-mail invalide.', 'Ongeldig e-mailadres.', 'Invalid e-mail address.'));
+      if (!message || String(message).trim().length < 5) throw new AppError(400, 'invalid', M('Écrivez votre message.', 'Schrijf uw bericht.', 'Write your message.'));
+      list.push(now); recentFailures.set(key, list);
+      const subject = `Contact${topic ? ' – ' + String(topic).slice(0, 40) : ''}: ${String(name || '').slice(0, 80)}${company ? ' (' + String(company).slice(0, 80) + ')' : ''}`;
+      const body = [message, phone ? `Tel: ${String(phone).slice(0, 40)}` : null].filter(Boolean).join('\n\n');
+      this.create({ email, type: topic === 'access_point' ? 'access_point' : 'other', subject, message: body });
+      return { ok: true };
+    },
     list({ status, type } = {}) {
       const where = []; const args = [];
       if (status) { where.push('r.status = ?'); args.push(status); }

@@ -34,6 +34,7 @@ function createServer({ dataDir = path.resolve(argData || process.env.DATA_DIR |
   const admin = createAdmin(db, svc);
   const api = createApi(svc, { adminToken: adminToken ?? loadAdminToken(dataDir), auth, admin, allowSignup });
   const pub = path.resolve(__dirname, '..', 'public');
+  const SITE_PAGES = ['fonctionnalites', 'tarifs', 'peppol-2026', 'contact'];
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -49,12 +50,15 @@ function createServer({ dataDir = path.resolve(argData || process.env.DATA_DIR |
       return api.handle(req, res, url);
     }
     // static files
-    let rel = decodeURIComponent(url.pathname);
-    if (rel === '/' || !path.extname(rel)) rel = '/index.html';
+    // Public website at /, the application at /app (hash routing inside).
+    let rel = decodeURIComponent(url.pathname).replace(/\/+$/, '') || '/';
+    if (rel === '/app') rel = '/app.html';
+    else if (rel === '/') rel = '/site/index.html';
+    else if (!path.extname(rel)) rel = SITE_PAGES.includes(rel.slice(1)) ? `/site/${rel.slice(1)}.html` : '/site/404.html';
     const file = path.resolve(pub, '.' + rel);
     if (!file.startsWith(pub + path.sep) || !fs.existsSync(file)) { res.writeHead(404); return res.end('Not found'); }
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'");
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    res.writeHead(rel === '/site/404.html' ? 404 : 200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);
   });
   webhooks.start();
