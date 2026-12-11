@@ -2,8 +2,12 @@
 'use strict';
 (() => {
   // ---------- state ----------
+  // Installed on the home screen (PWA) → stay signed in like a mobile app; in a browser tab → session only.
+  const INSTALLED = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const TOKSTORE = INSTALLED ? localStorage : sessionStorage;
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
   const S = {
-    token: sessionStorage.getItem('token') || '',
+    token: TOKSTORE.getItem('token') || '',
     companyId: Number(localStorage.getItem('companyId')) || null,
     lang: localStorage.getItem('lang') || ((navigator.language || 'fr').startsWith('nl') ? 'nl' : 'fr'),
     meta: null, session: null, company: null,
@@ -18,7 +22,20 @@
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const render1 = (v) => (v == null || v === false ? '' : Array.isArray(v) ? v.map(render1).join('') : v[RAW] !== undefined ? v[RAW] : esc(v));
   const html = (strings, ...vals) => raw(strings.reduce((a, s, i) => a + s + (i < vals.length ? render1(vals[i]) : ''), ''));
-  const mount = (tpl) => { $('#view').innerHTML = tpl[RAW]; };
+  const mount = (tpl) => { $('#view').innerHTML = tpl[RAW]; labelTables($('#view')); };
+  // lists filled later (search, filters) get their card labels too
+  new MutationObserver(() => labelTables($('#view'))).observe(document.getElementById('view'), { childList: true, subtree: true });
+  // Phones show each table row as a card: every cell gets its column name as a label.
+  function labelTables(root) {
+    $$('table', root).forEach((tb) => {
+      if (tb.classList.contains('totals') || tb.classList.contains('meta') || tb.closest('.paper')) return;
+      const heads = $$('thead th', tb).map((th) => th.textContent.trim());
+      if (!heads.length || tb.dataset.labelled === String(tb.rows.length)) return;
+      tb.dataset.labelled = String(tb.rows.length);
+      tb.classList.add('mlist');
+      $$('tbody tr', tb).forEach((tr) => [...tr.children].forEach((td, k) => { if (heads[k]) td.dataset.label = heads[k]; }));
+    });
+  }
 
   // ---------- formatting ----------
   const locale = () => (S.lang === 'nl' ? 'nl-BE' : 'fr-BE');
@@ -82,13 +99,50 @@
     sel.style.display = S.token && list.length ? '' : 'none';
     sel.innerHTML = list.map((c) => `<option value="${c.id}" ${c.id === S.companyId ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
     $('#logoutBtn').style.display = S.token ? '' : 'none';
+    // bottom tab bar (phones)
+    const ic = {
+      home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+      sales: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>',
+      purchases: '<path d="M4 7h16l-1.5 12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+      more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+    };
+    const svg = (p) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+    const on = (h) => (h === '#/' ? route === '#/' || route === '' : route.startsWith(h));
+    const moreOn = ['#/more', '#/customer', '#/products', '#/settings', '#/account', '#/admin'].some((h) => route.startsWith(h));
+    const tab = (h, k, i, active) => `<a href="${h}" class="${active ? 'on' : ''}">${svg(ic[i])}<span>${esc(t(k))}</span></a>`;
+    $('#tabbar').innerHTML = S.token && S.session ? [
+      tab('#/', 'dashboard_short', 'home', on('#/')),
+      tab('#/sales', 'sales', 'sales', on('#/sales') || (route.startsWith('#/doc') && !route.startsWith('#/doc/new'))),
+      `<a href="#/doc/new/invoice" class="plus" aria-label="${esc(t('new_invoice'))}"><span>+</span></a>`,
+      tab('#/purchases', 'purchases', 'purchases', on('#/purchases')),
+      tab('#/more', 'more', 'more', moreOn),
+    ].join('') : '';
+    document.body.classList.toggle('signed-in', !!(S.token && S.session));
+  }
+  // "More" page on phones: everything that is not in the tab bar
+  function viewMore() {
+    const item = (h, k, sub = '') => html`<a class="more-item" href="${h}"><span>${t(k)}</span><span class="muted">${sub}</span><b>›</b></a>`;
+    const list = S.session?.companies || [];
+    mount(html`<h1>${t('more')}</h1>
+      <div class="card more-list">
+        ${item('#/customers', 'customers')}${item('#/products', 'products')}${item('#/settings', 'settings')}
+        ${S.session?.user ? item('#/account', 'my_account', S.session.user.email) : ''}
+        ${S.session?.platform_admin ? item('#/admin', 'admin') : ''}
+      </div>
+      ${list.length > 1 ? html`<div class="card"><label>${t('company')}</label><select id="mCo">${list.map((c) => html`<option value="${c.id}" ${c.id === S.companyId ? raw('selected') : ''}>${c.name}</option>`)}</select></div>` : ''}
+      <div class="card"><label>${t('language')}</label><div class="seg"><button data-ml="fr" class="${S.lang === 'fr' ? 'on' : ''}">Français</button><button data-ml="nl" class="${S.lang === 'nl' ? 'on' : ''}">Nederlands</button></div></div>
+      ${INSTALLED ? '' : html`<div class="card muted" style="font-size:13px">${t('install_hint')}</div>`}
+      <button class="danger" id="mOut" style="width:100%">${t('logout')}</button>`);
+    $('#mCo')?.addEventListener('change', (e) => { S.companyId = Number(e.target.value); localStorage.setItem('companyId', S.companyId); location.hash = '#/'; });
+    $$('[data-ml]').forEach((b) => b.addEventListener('click', () => { S.lang = b.dataset.ml; localStorage.setItem('lang', S.lang); route(); }));
+    $('#mOut').addEventListener('click', logout);
   }
   $$('.lang button').forEach((b) => b.addEventListener('click', () => { S.lang = b.dataset.lang; localStorage.setItem('lang', S.lang); route(); }));
   $('#companySel').addEventListener('change', (e) => { S.companyId = Number(e.target.value); localStorage.setItem('companyId', S.companyId); location.hash = '#/'; route(); });
   $('#logoutBtn').addEventListener('click', logout);
   function logout() {
     if (S.token.startsWith('ses_')) fetch('/api/v1/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${S.token}` } }).catch(() => {});
-    S.token = ''; S.session = null; sessionStorage.removeItem('token'); location.hash = '#/'; route();
+    S.token = ''; S.session = null; TOKSTORE.removeItem('token'); location.hash = '#/'; route();
   }
   const role = () => (S.session?.companies || []).find((c) => c.id === S.companyId)?.role || S.session?.role;
   const isOwner = () => ['owner', 'admin'].includes(role());
@@ -131,6 +185,7 @@
         case 'products': return viewProducts();
         case 'settings': return viewSettings();
         case 'account': return viewChangePassword(false);
+        case 'more': return viewMore();
         default: return viewDashboard();
       }
     } catch (e) { mount(html`<div class="alert err">${e.message}</div>`); }
@@ -145,7 +200,7 @@
     return j;
   }
   function signedIn(res) {
-    S.token = res.token; sessionStorage.setItem('token', S.token);
+    S.token = res.token; TOKSTORE.setItem('token', S.token);
     S.companyId = res.company_id || null;
     if (S.companyId) localStorage.setItem('companyId', S.companyId); else localStorage.removeItem('companyId');
     S.session = null; location.hash = '#/'; route();
@@ -171,7 +226,7 @@
     $('#af')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       S.token = $('#tok').value.trim();
-      try { await loadSession(); sessionStorage.setItem('token', S.token); route(); } catch (err) { S.token = ''; fail(err); }
+      try { await loadSession(); TOKSTORE.setItem('token', S.token); route(); } catch (err) { S.token = ''; fail(err); }
     });
     $('#forgot').addEventListener('click', (e) => {
       e.preventDefault();
@@ -378,7 +433,7 @@
       const f = e.target.elements;
       try {
         const r = await api('POST', '/auth/password', { current_password: f.current_password.value, new_password: f.new_password.value });
-        S.token = r.token; sessionStorage.setItem('token', S.token); S.session = null; toast(t('saved')); location.hash = '#/'; route();
+        S.token = r.token; TOKSTORE.setItem('token', S.token); S.session = null; toast(t('saved')); location.hash = '#/'; route();
       } catch (err) { fail(err); }
     });
   }
@@ -508,6 +563,9 @@
         <tbody id="lines">${(p.lines || []).map(lineRow)}</tbody></table>
         <button type="button" id="addl">+ ${t('add_line')}</button>
         <table class="totals" id="tot"></table></div>
+      <div class="card"><b>${t('attachments')}</b> <span class="muted">— ${t('attach_hint')}</span>
+        <ul id="atts" class="msgs" style="margin:10px 0"></ul>
+        <label class="btn" style="display:inline-block;margin:0;color:var(--ink);font-size:14px">📎 ${t('attach_pdf')}<input type="file" id="attIn" accept="application/pdf,image/png,image/jpeg" multiple hidden></label></div>
       <div class="toolbar"><button class="primary" type="submit">${t('save')}</button><button type="button" id="val">${t('validate')}</button><button type="button" id="iss">${t('issue')}</button>
         <a class="btn" href="/api/v1/documents/${d.id}/ubl" id="prev" style="display:none">XML</a><span class="sp"></span><button type="button" class="danger" id="del">${t('delete')}</button></div>
       </form>`);
@@ -565,6 +623,26 @@
     $('[name=customer_id]').addEventListener('change', showObligation);
     showObligation();
 
+    // attachments (PDF of the invoice, delivery note, …) — embedded in the Peppol UBL
+    let atts = (p.attachments || []).filter((a) => a.base64);
+    const kb = (a) => Math.round(a.base64.length * 0.75 / 1024);
+    const drawAtts = () => {
+      $('#atts').innerHTML = atts.map((a, i) => html`<li>${a.filename} <span class="muted">(${kb(a)} KB)</span> <button type="button" class="danger" data-rmatt="${i}" style="padding:2px 8px">✕</button></li>`[RAW]).join('');
+      $$('[data-rmatt]').forEach((b) => b.addEventListener('click', () => { atts.splice(Number(b.dataset.rmatt), 1); drawAtts(); }));
+    };
+    drawAtts();
+    $('#attIn').addEventListener('change', async (e) => {
+      for (const file of e.target.files) {
+        if (!['application/pdf', 'image/png', 'image/jpeg'].includes(file.type)) { toast(t('attach_type'), true); continue; }
+        const used = atts.reduce((n, a) => n + a.base64.length * 0.75, 0);
+        if (used + file.size > 700 * 1024) { toast(t('attach_big'), true); continue; }
+        const base64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
+        atts.push({ filename: file.name, mime: file.type, description: file.name, base64 });
+      }
+      e.target.value = '';
+      drawAtts();
+    });
+
     const collect = () => {
       const f = $('#ef');
       const v = (n) => (f.elements[n] ? f.elements[n].value : undefined);
@@ -572,6 +650,7 @@
         customer_id: v('customer_id') ? Number(v('customer_id')) : undefined, issue_date: v('issue_date'), due_date: v('due_date') || undefined,
         delivery_date: v('delivery_date') || undefined, language: v('language') || undefined, buyer_reference: v('buyer_reference') || undefined,
         order_reference: v('order_reference') || undefined, prepaid_amount: v('prepaid_amount') || undefined, note: v('note') || undefined, lines: readLines(),
+        attachments: atts,
       };
       if (d.type === 'credit_note') body.preceding_invoice = v('preceding_number') ? { number: v('preceding_number'), issue_date: v('preceding_date') || undefined } : undefined;
       return body;
@@ -650,6 +729,7 @@
           ${d.payment_status !== 'paid' ? html`<button id="paid">${t('mark_paid')}</button>` : ''}
           ${d.type === 'invoice' ? html`<button id="cn">${t('create_cn')}</button>` : ''}
         </div></div>
+        ${d.document.attachments?.length ? html`<div class="card"><b>${t('attachments')}</b><ul class="msgs">${d.document.attachments.map((a, i) => (a.base64 ? html`<li><a href="#" data-att="${i}" data-name="${a.filename || 'attachment'}">📎 ${a.filename || a.description || 'attachment'}</a></li>` : ''))}</ul></div>` : ''}
         ${d.ap_status_detail ? html`<div class="card"><b>${t('access_point')}</b><p class="mono">${d.ap_status_detail}</p></div>` : ''}
         ${d.validation?.warnings?.length ? html`<div class="alert warn"><b>${t('warnings')}</b><ul class="msgs">${d.validation.warnings.map((w) => html`<li>${msg(w.message)}</li>`)}</ul></div>` : ''}
         <div class="card"><b>${t('history')}</b><ul class="timeline">${ev}</ul><p class="muted" style="font-size:11px">SHA-256 <span class="mono">${d.ubl_sha256}</span></p></div>
@@ -668,7 +748,14 @@
     });
     act('#refresh', async () => { await api('POST', `/documents/${d.id}/refresh-status`, {}); route(); });
     act('#ubl', () => download(`/documents/${d.id}/ubl`, `${d.number}.xml`));
-    act('#print', () => window.print());
+    // Print / save as PDF: the browser's print dialog ("Save as PDF"); the file name follows the invoice number.
+    act('#print', () => {
+      const title = document.title;
+      document.title = `${d.number}${d.document.buyer?.name ? ' - ' + d.document.buyer.name : ''}`;
+      window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+      window.print();
+    });
+    $$('[data-att]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); download(`/documents/${d.id}/attachments/${a.dataset.att}`, a.dataset.name); }));
     act('#paid', async () => { await api('POST', `/documents/${d.id}/payments`, {}); route(); });
     act('#cn', async () => { const cn = await api('POST', `/documents/${d.id}/credit-note`, {}); location.hash = `#/doc/${cn.id}`; });
   }

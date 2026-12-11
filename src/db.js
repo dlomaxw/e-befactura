@@ -1,8 +1,9 @@
 // SQLite storage (Node built-in node:sqlite). Multi-company: every business table has company_id.
+// One async interface, two backends:
+//   - Node.js: built-in node:sqlite file (local / self-hosted)
+//   - Cloudflare Workers: D1 binding
+// db.prepare(sql).get|all|run(...args) → Promise ; run → { changes, lastInsertRowid }
 'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS companies (
@@ -130,33 +131,74 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
 );
 `;
 
+const MIGRATIONS = [
+  ['companies', 'ap_provider', "ALTER TABLE companies ADD COLUMN ap_provider TEXT NOT NULL DEFAULT 'none'"],
+  ['companies', 'disabled', 'ALTER TABLE companies ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0'],
+];
+
+const clean = (args) => args.map((v) => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v));
+
+/** Wrap a node:sqlite DatabaseSync. */
+function wrapSqlite(raw) {
+  const prepare = (sql) => {
+    const st = raw.prepare(sql);
+    return {
+      get: async (...a) => st.get(...clean(a)),
+      all: async (...a) => st.all(...clean(a)),
+      run: async (...a) => { const r = st.run(...clean(a)); return { changes: Number(r.changes), lastInsertRowid: Number(r.lastInsertRowid) }; },
+    };
+  };
+  return {
+    kind: 'sqlite', raw, prepare,
+    exec: async (sql) => raw.exec(sql),
+    /** Several statements, all-or-nothing. */
+    batch: async (stmts) => {
+      raw.exec('BEGIN IMMEDIATE');
+      try { const out = stmts.map(([sql, args = []]) => raw.prepare(sql).all(...clean(args))); raw.exec('COMMIT'); return out; } catch (e) { raw.exec('ROLLBACK'); throw e; }
+    },
+    close: () => raw.close(),
+  };
+}
+
+/** Wrap a Cloudflare D1 binding. */
+function wrapD1(d1) {
+  const bind = (sql, a) => d1.prepare(sql).bind(...clean(a));
+  return {
+    kind: 'd1',
+    prepare: (sql) => ({
+      get: async (...a) => (await bind(sql, a).first()) ?? undefined,
+      all: async (...a) => (await bind(sql, a).all()).results,
+      run: async (...a) => { const r = await bind(sql, a).run(); return { changes: Number(r.meta?.changes || 0), lastInsertRowid: Number(r.meta?.last_row_id || 0) }; },
+    }),
+    exec: (sql) => d1.exec(sql),
+    batch: async (stmts) => (await d1.batch(stmts.map(([sql, args = []]) => bind(sql, args)))).map((r) => r.results),
+    close: () => {},
+  };
+}
+
+/** Local SQLite file (Node.js only). */
 function openDb(file) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { DatabaseSync } = require('node:sqlite');
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
-  const db = new DatabaseSync(file);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-  db.exec(SCHEMA);
-  migrate(db);
-  return db;
+  const raw = new DatabaseSync(file);
+  raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  raw.exec(SCHEMA);
+  for (const [t, col, sql] of MIGRATIONS) if (!raw.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === col)) raw.exec(sql);
+  return wrapSqlite(raw);
 }
 
-/** Additive migrations for databases created by earlier versions. */
-function migrate(db) {
-  const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
-  if (!cols('companies').includes('ap_provider')) db.exec("ALTER TABLE companies ADD COLUMN ap_provider TEXT NOT NULL DEFAULT 'none'");
-  if (!cols('companies').includes('disabled')) db.exec('ALTER TABLE companies ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0');
-}
-
-/** Run fn inside a transaction (BEGIN IMMEDIATE so numbering is serialised). */
-function tx(db, fn) {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const r = fn();
-    db.exec('COMMIT');
-    return r;
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
+/** Full schema as one SQL script (D1 migration). */
+function schemaSql() {
+  let sql = SCHEMA;
+  for (const [t, col, alter] of MIGRATIONS) {
+    // fold additive columns into the CREATE TABLE for a fresh database
+    const re = new RegExp(`(CREATE TABLE IF NOT EXISTS ${t} \\([\\s\\S]*?)\\n\\);`);
+    const def = alter.replace(/^ALTER TABLE \w+ ADD COLUMN /, '');
+    sql = sql.replace(re, (m, body) => `${body},\n  ${def}\n);`);
   }
+  return sql;
 }
 
-module.exports = { openDb, tx };
+module.exports = { openDb, wrapSqlite, wrapD1, schemaSql, SCHEMA };

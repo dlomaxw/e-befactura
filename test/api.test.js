@@ -123,3 +123,25 @@ test('full flow: company → API key → invoice → issue → send → credit n
   const oa = await call('GET', '/openapi.json');
   assert.ok(oa.body.paths['/documents/{id}/issue']);
 });
+
+test('PDF attached to an invoice is embedded in the UBL; wrong files are refused', async () => {
+  const co = await call('POST', '/companies', { body: { name: 'Pdf SRL', enterprise_number: '0403.170.701', vat_number: 'BE0403170701', street: 'Rue 1', city: 'Bruxelles', postal_code: '1000', country: 'BE', iban: 'BE68539007547034' } });
+  const cid = co.body.id;
+  const cust = await call('POST', '/customers', { company: cid, body: { name: 'Client SA', vat_number: 'BE0417497106', enterprise_number: '0417.497.106', street: 'Rue 2', city: 'Liège', postal_code: '4000', country: 'BE' } });
+  const pdf = Buffer.from('%PDF-1.4\n%%EOF').toString('base64');
+  const line = [{ description: 'Service', quantity: 1, unit_price: 100, vat_category: 'S', vat_rate: 21 }];
+  const d = await call('POST', '/documents', { company: cid, body: { type: 'invoice', customer_id: cust.body.id, lines: line, attachments: [{ filename: 'facture.pdf', mime: 'application/pdf', base64: pdf }], issue: true } });
+  assert.equal(d.status, 201, JSON.stringify(d.body));
+  const ubl = await call('GET', `/documents/${d.body.id}/ubl`, { company: cid });
+  assert.match(ubl.body, /<cbc:EmbeddedDocumentBinaryObject[^>]*mimeCode="application\/pdf"[^>]*filename="facture.pdf"/);
+  const att = await fetch(`${base}/documents/${d.body.id}/attachments/0`, { headers: { Authorization: `Bearer ${ADMIN}`, 'X-Company-Id': String(cid) } });
+  assert.equal(att.headers.get('content-type'), 'application/pdf');
+  assert.equal(await att.text(), '%PDF-1.4\n%%EOF');
+
+  const fake = await call('POST', '/documents', { company: cid, body: { type: 'invoice', customer_id: cust.body.id, lines: line, attachments: [{ filename: 'x.pdf', mime: 'application/pdf', base64: Buffer.from('hello').toString('base64') }] } });
+  assert.equal(fake.body.error.code, 'attachment_invalid');
+  const exe = await call('POST', '/documents', { company: cid, body: { type: 'invoice', customer_id: cust.body.id, lines: line, attachments: [{ filename: 'x.exe', mime: 'application/x-msdownload', base64: pdf }] } });
+  assert.equal(exe.body.error.code, 'attachment_type');
+  const big = await call('POST', '/documents', { company: cid, body: { type: 'invoice', customer_id: cust.body.id, lines: line, attachments: [{ filename: 'big.pdf', mime: 'application/pdf', base64: Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(800 * 1024)]).toString('base64') }] } });
+  assert.equal(big.status, 413);
+});

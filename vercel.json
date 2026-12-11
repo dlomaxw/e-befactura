@@ -5,13 +5,6 @@
   "framework": null,
   "cleanUrls": true,
   "trailingSlash": false,
-  "redirects": [
-    {
-      "source": "/app",
-      "destination": "/contact?sujet=demo",
-      "permanent": false
-    }
-  ],
   "headers": [
     {
       "source": "/(.*)",
@@ -29,6 +22,40 @@
           "value": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
         }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://e-befactura.despotic62.workers.dev/api/:path*"
+    },
+    {
+      "source": "/app",
+      "destination": "https://e-befactura.despotic62.workers.dev/app"
+    },
+    {
+      "source": "/app.js",
+      "destination": "https://e-befactura.despotic62.workers.dev/app.js"
+    },
+    {
+      "source": "/i18n.js",
+      "destination": "https://e-befactura.despotic62.workers.dev/i18n.js"
+    },
+    {
+      "source": "/style.css",
+      "destination": "https://e-befactura.despotic62.workers.dev/style.css"
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "destination": "https://e-befactura.despotic62.workers.dev/manifest.webmanifest"
+    },
+    {
+      "source": "/sw.js",
+      "destination": "https://e-befactura.despotic62.workers.dev/sw.js"
+    },
+    {
+      "source": "/icons/:path*",
+      "destination": "https://e-befactura.despotic62.workers.dev/icons/:path*"
     }
   ]
 }

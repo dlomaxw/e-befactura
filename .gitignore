@@ -13,3 +13,5 @@ dist-site/
 cloudflare*.txt
 .dev.vars
 .wrangler/
+dist-cf/
+node_modules/

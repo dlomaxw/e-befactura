@@ -11,7 +11,7 @@ const { createApi } = require('./api');
 const { createAuth } = require('./auth');
 const { createAdmin } = require('./admin');
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp' };
 
 function loadAdminToken(dataDir) {
   if (process.env.ADMIN_TOKEN) return process.env.ADMIN_TOKEN;

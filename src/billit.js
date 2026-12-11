@@ -65,7 +65,7 @@ function billitAdapter(cfg, { fetchImpl = fetch, saveConfig } = {}) {
     const patch = {};
     if (!String(cfg.access_token || '').startsWith('env:')) patch.access_token = j.access_token;
     if (j.refresh_token && !String(cfg.refresh_token || '').startsWith('env:')) patch.refresh_token = j.refresh_token;
-    if (saveConfig && Object.keys(patch).length) saveConfig(patch);
+    if (saveConfig && Object.keys(patch).length) await saveConfig(patch);
     return true;
   }
 

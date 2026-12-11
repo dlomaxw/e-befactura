@@ -74,3 +74,114 @@ code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; b
   main { padding: 0; max-width: none; } .paper { border: 0; padding: 0; }
 }
 a.card { color: inherit; display: block; }
+
+/* ---------- phones and tablets ---------- */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media screen and (max-width: 760px) {
+  .topbar { padding: 8px 12px; gap: 8px 10px; }
+  .topbar nav { order: 3; flex: 0 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; }
+  .topbar nav::-webkit-scrollbar { display: none; }
+  .topbar nav a { white-space: nowrap; }
+  .topbar .right { margin-left: auto; gap: 6px; }
+  #companySel { max-width: 130px; padding: 5px 6px; }
+  #logoutBtn { padding: 5px 8px; }
+  main { padding: 16px 12px 80px; }
+  h1 { font-size: 20px; }
+  /* wide tables scroll sideways inside the page instead of stretching it */
+  .split > *, .grid > * { min-width: 0; }
+  /* dashboard: two compact tiles per row */
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid .card { margin: 0; padding: 12px; }
+  .stat .v { font-size: 18px; overflow-wrap: anywhere; } .stat .l { font-size: 11.5px; }
+  /* the invoice itself stays a real table, just tighter */
+  .paper { font-size: 12px; overflow: hidden; overflow-wrap: anywhere; }
+  .paper th, .paper td { padding: 6px 4px; }
+  .paper .pay .mono { white-space: normal; }
+  main table:not(.mlist):not(.totals):not(.meta):not(.paper table) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; }
+  main table:not(.mlist):not(.totals):not(.meta):not(.paper table) td { white-space: normal; min-width: 90px; }
+  .lines .desc { min-width: 180px; }
+  .totals { width: 100%; }
+  .toolbar > input, .toolbar > select { flex: 1 1 140px; width: auto; }
+  .paper { padding: 18px; }
+  .paper .head { flex-direction: column; gap: 12px; }
+  .paper .parties { grid-template-columns: 1fr; gap: 14px; }
+  #toast { left: 12px; right: 12px; bottom: 12px; max-width: none; }
+  .login { margin: 24px auto; }
+  button, .btn { padding: 9px 12px; } /* finger-size targets */
+}
+@media (max-width: 1024px) and (min-width: 761px) {
+  main { padding: 20px 16px 80px; }
+  .split { grid-template-columns: 1fr; }
+}
+
+/* ---------- print / save as PDF (A4) ---------- */
+@page { size: A4; margin: 14mm 12mm; }
+@media print {
+  html, body { background: #fff !important; }
+  .split { display: block !important; }
+  .paper { max-width: none; width: 100%; font-size: 11pt; box-shadow: none; }
+  .paper table { display: table !important; white-space: normal !important; }
+  .paper tr, .paper .totals, .paper .pay, .paper .mention { break-inside: avoid; page-break-inside: avoid; }
+  .paper thead { display: table-header-group; }
+  .paper th { background: #f1f4f9 !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #toast { display: none; }
+  a[href]::after { content: none !important; }
+}
+
+/* ---------- mobile app layout (phones) ---------- */
+.tabbar { display: none; }
+@media screen and (max-width: 760px) {
+  body.signed-in { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  body.signed-in .topbar nav, body.signed-in .topbar .right { display: none; }
+  .topbar { padding-top: calc(8px + env(safe-area-inset-top)); }
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: #fff; border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px -12px rgba(10, 26, 79, .35); }
+  .tabbar:empty { display: none; }
+  .tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--muted); font-size: 11px; padding: 4px 0; min-height: 48px; justify-content: center; -webkit-tap-highlight-color: transparent; }
+  .tabbar a.on { color: var(--accent); font-weight: 600; }
+  .tabbar a.plus span { display: grid; place-items: center; width: 52px; height: 52px; margin-top: -26px; border-radius: 50%; font-size: 30px; line-height: 1;
+    color: #fff; background: linear-gradient(135deg, var(--accent), #19c3e6); box-shadow: 0 8px 18px -6px rgba(20, 82, 230, .6); }
+
+  /* lists: each row is a tappable card */
+  table.mlist, table.mlist tbody, table.mlist tr, table.mlist td { display: block; width: 100%; }
+  table.mlist { background: transparent; white-space: normal; overflow: visible; }
+  table.mlist thead { display: none; }
+  table.mlist tr { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  table.mlist td { border: 0; padding: 3px 0; display: flex; justify-content: space-between; gap: 12px; text-align: right; min-width: 0; white-space: normal; }
+  table.mlist td::before { content: attr(data-label); color: var(--muted); font-size: 12px; text-align: left; flex: 0 0 auto; }
+  table.mlist td:not([data-label])::before, table.mlist td[data-label=""]::before { content: none; }
+  table.mlist td:empty { display: none; }
+  table.mlist td:first-child { font-weight: 600; font-size: 15px; }
+  .card > table.mlist tr { border-color: #edf0f4; }
+  .card:has(> table.mlist) { background: transparent; border: 0; padding: 0; }
+  tr.click:active { background: #f0f5ff; }
+
+  /* invoice lines in the editor: one card per line, inputs full width */
+  table.lines.mlist td { flex-direction: column; align-items: stretch; text-align: left; gap: 3px; }
+  table.lines.mlist td::before { font-size: 11px; }
+  table.lines.mlist input, table.lines.mlist select { width: 100% !important; font-size: 16px; }
+  table.lines.mlist td.lt { flex-direction: row; justify-content: space-between; font-weight: 700; }
+  table.lines.mlist td:last-child { align-items: flex-end; }
+  .card[style*="overflow-x"] { overflow: visible !important; }
+
+  input, select, textarea { font-size: 16px; } /* no zoom-on-focus on iPhone */
+  .toolbar { gap: 8px; }
+  .toolbar .btn, .toolbar button { flex: 1 1 auto; text-align: center; }
+  .toolbar .sp { display: none; }
+
+  /* "More" page */
+  .more-list { padding: 0; overflow: hidden; }
+  .more-item { display: flex; align-items: center; gap: 10px; padding: 15px 16px; color: var(--ink); border-bottom: 1px solid var(--line); font-size: 15px; }
+  .more-item:last-child { border-bottom: 0; }
+  .more-item .muted { flex: 1; text-align: right; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .more-item b { color: var(--muted); font-size: 20px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; border-radius: 0; padding: 11px; }
+  .seg button.on { background: var(--accent); color: #fff; }
+}
+/* tablets: keep the desktop navigation but give it room */
+@media screen and (min-width: 761px) and (max-width: 1024px) {
+  .topbar nav { order: 3; flex: 0 0 100%; }
+  .topbar .right { margin-left: auto; }
+}

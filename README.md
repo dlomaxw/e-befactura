@@ -157,3 +157,23 @@ test/             node:test unit + end-to-end API tests
 - Accounts have no e-mail sending yet: password resets and invitations are done by the owner or operator, who hands over the temporary password. Two-factor login is not implemented. Always run the app behind HTTPS.
 - Only EUR is supported. Document-level allowances and charges, CSV import and Peppol Invoice Response messages are planned.
 - The rates and legal texts reflect Belgian law as of December 2026. Have them reviewed by your accountant.
+
+## Cloudflare (Workers + D1)
+
+The same code runs on Cloudflare: the API and business logic in a Worker, data in D1, the website and app as static assets.
+
+```
+npm install                    # wrangler (dev dependency)
+npm run cf:build               # static assets → dist-cf/
+npx wrangler d1 migrations apply e-befactura-db --remote   # schema (migrations/)
+npx wrangler deploy
+```
+
+- `src/worker.mjs` → `src/worker.js`: `/api/*` goes to the API, the rest to the static files; a cron (every 5 min) retries webhooks.
+- `src/db.js` has one async interface with two backends: `node:sqlite` locally, D1 on Cloudflare. D1 has no BEGIN/COMMIT, so invoice numbering uses an atomic `UPDATE … RETURNING` counter.
+- Platform admin on D1: `npm run create-admin -- you@example.com "Name" --sql`, run the SQL file with `npx wrangler d1 execute e-befactura-db --remote --file …`, then delete it.
+- The Vercel website proxies `/api/*`, `/app` and the app files to the Worker (see `vercel.json`), so the contact form goes straight to the admin requests queue.
+
+## Mobile
+
+The app works on phones like an app: bottom tab bar (Home, Sales, +, Purchases, More), lists shown as cards, and it can be added to the home screen (web app manifest + service worker; it then stays signed in). Invoices print or save as PDF from the invoice page (A4 layout), and PDFs can be attached to an invoice; they travel inside the Peppol UBL (700 KB total).

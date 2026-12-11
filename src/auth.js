@@ -25,7 +25,9 @@ function verifyPassword(pw, stored) {
   return crypto.timingSafeEqual(got, expected);
 }
 // Dummy hash so unknown e-mails take as long as wrong passwords (no user enumeration by timing).
-const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
+// Computed on first use: Workers forbid random values at load time.
+let dummyHash = null;
+const DUMMY = () => (dummyHash ??= hashPassword(crypto.randomBytes(16).toString('hex')));
 
 function checkPassword(pw) {
   if (typeof pw !== 'string' || pw.length < 10) {
@@ -52,138 +54,149 @@ function createAuth(db, svc) {
     failures.set(key, f);
   }
 
-  function publicUser(u) {
+  async function publicUser(u) {
     if (!u) return null;
-    const memberships = db.prepare('SELECT m.company_id, m.role, c.name AS company_name FROM memberships m JOIN companies c ON c.id = m.company_id WHERE m.user_id = ? ORDER BY c.name').all(u.id);
+    const memberships = await db.prepare('SELECT m.company_id, m.role, c.name AS company_name FROM memberships m JOIN companies c ON c.id = m.company_id WHERE m.user_id = ? ORDER BY c.name').all(u.id);
     return { id: u.id, email: u.email, name: u.name, language: u.language, must_change_password: !!u.must_change_password, is_platform_admin: !!u.is_platform_admin, memberships };
   }
 
-  function createUser({ email, name, language, password, must_change_password = 0, is_platform_admin = 0 }) {
+  async function createUser({ email, name, language, password, must_change_password = 0, is_platform_admin = 0 }) {
     email = normEmail(email);
     if (!isEmail(email)) throw new AppError(400, 'invalid_email', M('Adresse e-mail invalide.', 'Ongeldig e-mailadres.', 'Invalid e-mail address.'));
-    if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) throw new AppError(409, 'email_taken', M('Cette adresse e-mail a déjà un compte.', 'Dit e-mailadres heeft al een account.', 'This e-mail already has an account.'));
+    if (await db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) throw new AppError(409, 'email_taken', M('Cette adresse e-mail a déjà un compte.', 'Dit e-mailadres heeft al een account.', 'This e-mail already has an account.'));
     checkPassword(password);
-    const r = db.prepare('INSERT INTO users (email, name, language, password_hash, must_change_password, is_platform_admin) VALUES (?, ?, ?, ?, ?, ?)')
+    const r = await db.prepare('INSERT INTO users (email, name, language, password_hash, must_change_password, is_platform_admin) VALUES (?, ?, ?, ?, ?, ?)')
       .run(email, name || null, ['fr', 'nl', 'en', 'de'].includes(language) ? language : 'fr', hashPassword(password), must_change_password ? 1 : 0, is_platform_admin ? 1 : 0);
-    return db.prepare('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid));
+    return await db.prepare('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid));
   }
 
-  function newSession(userId) {
+  async function newSession(userId) {
     const token = 'ses_' + crypto.randomBytes(32).toString('base64url');
-    db.prepare(`INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (?, ?, datetime('now', '+${SESSION_DAYS} days'))`).run(userId, sha256(token));
-    db.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").run(userId);
+    await db.prepare(`INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (?, ?, datetime('now', '+${SESSION_DAYS} days'))`).run(userId, sha256(token));
+    await db.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").run(userId);
     return token;
   }
 
-  function tx(fn) {
-    db.exec('BEGIN IMMEDIATE');
-    try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  // D1 has no interactive transactions: validate first, then write, and undo on failure.
+  async function undoCompany(id) {
+    await db.prepare('DELETE FROM memberships WHERE company_id = ?').run(id);
+    await db.prepare('DELETE FROM companies WHERE id = ?').run(id);
   }
 
   return {
     ROLES,
 
     /** Self-service registration: a new client creates its company + owner account. */
-    signup({ email, password, name, language, company }) {
+    async signup({ email, password, name, language, company }) {
       if (!company?.name) throw new AppError(400, 'invalid', M('Nom de l’entreprise requis.', 'Naam van de onderneming vereist.', 'Company name required.'));
-      return tx(() => {
-        const user = createUser({ email, password, name, language });
-        const co = svc.companies.create({ language, ap_adapter: 'manual', ...company });
-        db.prepare("INSERT INTO memberships (user_id, company_id, role) VALUES (?, ?, 'owner')").run(user.id, co.id);
-        return { token: newSession(user.id), user: publicUser(user), company_id: co.id };
-      });
+      const e = normEmail(email);
+      if (!isEmail(e)) throw new AppError(400, 'invalid_email', M('Adresse e-mail invalide.', 'Ongeldig e-mailadres.', 'Invalid e-mail address.'));
+      checkPassword(password);
+      if (await db.prepare('SELECT 1 FROM users WHERE email = ?').get(e)) throw new AppError(409, 'email_taken', M('Cette adresse e-mail a déjà un compte.', 'Dit e-mailadres heeft al een account.', 'This e-mail already has an account.'));
+      const co = await svc.companies.create({ language, ap_adapter: 'manual', ...company });
+      let user;
+      try {
+        user = await createUser({ email, password, name, language });
+        await db.prepare("INSERT INTO memberships (user_id, company_id, role) VALUES (?, ?, 'owner')").run(user.id, co.id);
+      } catch (err) {
+        await undoCompany(co.id);
+        if (user) await db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
+        throw err;
+      }
+      return { token: await newSession(user.id), user: await publicUser(user), company_id: co.id };
     },
 
-    login({ email, password }, ip = '') {
+    async login({ email, password }, ip = '') {
       email = normEmail(email);
       const key = `${ip}|${email}`;
       throttle(key);
-      const u = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-      const ok = verifyPassword(String(password || ''), u ? u.password_hash : DUMMY_HASH);
+      const u = await db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+      const ok = verifyPassword(String(password || ''), u ? u.password_hash : DUMMY());
       if (!u || !ok || u.disabled) {
         fail(key);
         throw new AppError(401, 'bad_credentials', M('E-mail ou mot de passe incorrect.', 'Onjuist e-mailadres of wachtwoord.', 'Wrong e-mail or password.'));
       }
       failures.delete(key);
-      return { token: newSession(u.id), user: publicUser(u) };
+      return { token: await newSession(u.id), user: await publicUser(u) };
     },
 
     /** Resolve a session token to its user (sliding expiry). */
-    fromToken(token) {
-      const s = db.prepare("SELECT * FROM sessions WHERE token_hash = ? AND expires_at > datetime('now')").get(sha256(token));
+    async fromToken(token) {
+      const s = await db.prepare("SELECT * FROM sessions WHERE token_hash = ? AND expires_at > datetime('now')").get(sha256(token));
       if (!s) return null;
-      const u = db.prepare('SELECT * FROM users WHERE id = ? AND disabled = 0').get(s.user_id);
+      const u = await db.prepare('SELECT * FROM users WHERE id = ? AND disabled = 0').get(s.user_id);
       if (!u) return null;
-      db.prepare(`UPDATE sessions SET last_seen_at = datetime('now'), expires_at = datetime('now', '+${SESSION_DAYS} days') WHERE id = ?`).run(s.id);
+      await db.prepare(`UPDATE sessions SET last_seen_at = datetime('now'), expires_at = datetime('now', '+${SESSION_DAYS} days') WHERE id = ?`).run(s.id);
       return u;
     },
-    roleIn(userId, companyId) {
-      return db.prepare('SELECT role FROM memberships WHERE user_id = ? AND company_id = ?').get(userId, companyId)?.role || null;
+    async roleIn(userId, companyId) {
+      return (await db.prepare('SELECT role FROM memberships WHERE user_id = ? AND company_id = ?').get(userId, companyId))?.role || null;
     },
-    firstCompany(userId) {
-      return db.prepare('SELECT company_id FROM memberships WHERE user_id = ? ORDER BY company_id LIMIT 1').get(userId)?.company_id || null;
+    async firstCompany(userId) {
+      return (await db.prepare('SELECT company_id FROM memberships WHERE user_id = ? ORDER BY company_id LIMIT 1').get(userId))?.company_id || null;
     },
-    logout(token) { db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token)); },
-    me(userId) { return publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(userId)); },
+    async logout(token) { await db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token)); },
+    async me(userId) { return await publicUser(await db.prepare('SELECT * FROM users WHERE id = ?').get(userId)); },
 
-    changePassword(userId, { current_password, new_password }) {
-      const u = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    async changePassword(userId, { current_password, new_password }) {
+      const u = await db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
       if (!verifyPassword(String(current_password || ''), u.password_hash)) throw new AppError(400, 'bad_credentials', M('Mot de passe actuel incorrect.', 'Huidig wachtwoord onjuist.', 'Current password is wrong.'));
       checkPassword(new_password);
-      db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?').run(hashPassword(new_password), userId);
-      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId); // log out everywhere
-      return { token: newSession(userId) };
+      await db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?').run(hashPassword(new_password), userId);
+      await db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId); // log out everywhere
+      return { token: await newSession(userId) };
     },
-    updateProfile(userId, { name, language }) {
-      db.prepare('UPDATE users SET name = COALESCE(?, name), language = COALESCE(?, language) WHERE id = ?')
+    async updateProfile(userId, { name, language }) {
+      await db.prepare('UPDATE users SET name = COALESCE(?, name), language = COALESCE(?, language) WHERE id = ?')
         .run(name ?? null, ['fr', 'nl', 'en', 'de'].includes(language) ? language : null, userId);
-      return this.me(userId);
+      return await this.me(userId);
     },
 
     // ----- team (per company) -----
-    members(cid) {
-      return db.prepare('SELECT u.id, u.email, u.name, m.role, u.last_login_at, u.disabled FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.company_id = ? ORDER BY u.email').all(cid);
+    async members(cid) {
+      return await db.prepare('SELECT u.id, u.email, u.name, m.role, u.last_login_at, u.disabled FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.company_id = ? ORDER BY u.email').all(cid);
     },
     /** Add a user to the company. Unknown e-mail → account created with a one-time temporary password. */
-    addMember(cid, input) { return tx(() => this._addMember(cid, input)); },
-    _addMember(cid, { email, name, role = 'member', language }) {
+    async addMember(cid, input) { return this._addMember(cid, input); },
+    async _addMember(cid, { email, name, role = 'member', language }) {
       if (!ROLES.includes(role)) throw new AppError(400, 'invalid_role', 'Invalid role');
       {
-        let u = db.prepare('SELECT * FROM users WHERE email = ?').get(normEmail(email));
+        let u = await db.prepare('SELECT * FROM users WHERE email = ?').get(normEmail(email));
         let temporary_password = null;
         if (!u) {
           temporary_password = tempPassword();
-          u = createUser({ email, name, language, password: temporary_password, must_change_password: 1 });
+          u = await createUser({ email, name, language, password: temporary_password, must_change_password: 1 });
         }
-        if (this.roleIn(u.id, cid)) throw new AppError(409, 'already_member', M('Déjà membre de cette entreprise.', 'Al lid van deze onderneming.', 'Already a member of this company.'));
-        db.prepare('INSERT INTO memberships (user_id, company_id, role) VALUES (?, ?, ?)').run(u.id, cid, role);
+        if (await this.roleIn(u.id, cid)) throw new AppError(409, 'already_member', M('Déjà membre de cette entreprise.', 'Al lid van deze onderneming.', 'Already a member of this company.'));
+        await db.prepare('INSERT INTO memberships (user_id, company_id, role) VALUES (?, ?, ?)').run(u.id, cid, role);
         return { id: u.id, email: u.email, role, temporary_password };
       }
     },
-    setRole(cid, userId, role) {
+    async setRole(cid, userId, role) {
       if (!ROLES.includes(role)) throw new AppError(400, 'invalid_role', 'Invalid role');
-      this.guardLastOwner(cid, userId, role);
-      db.prepare('UPDATE memberships SET role = ? WHERE company_id = ? AND user_id = ?').run(role, cid, userId);
-      return this.members(cid);
+      await this.guardLastOwner(cid, userId, role);
+      await db.prepare('UPDATE memberships SET role = ? WHERE company_id = ? AND user_id = ?').run(role, cid, userId);
+      return await this.members(cid);
     },
-    removeMember(cid, userId) {
-      this.guardLastOwner(cid, userId, null);
-      db.prepare('DELETE FROM memberships WHERE company_id = ? AND user_id = ?').run(cid, userId);
-      if (!db.prepare('SELECT 1 FROM memberships WHERE user_id = ?').get(userId)) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+    async removeMember(cid, userId) {
+      await this.guardLastOwner(cid, userId, null);
+      await db.prepare('DELETE FROM memberships WHERE company_id = ? AND user_id = ?').run(cid, userId);
+      if (!await db.prepare('SELECT 1 FROM memberships WHERE user_id = ?').get(userId)) await db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
     },
-    guardLastOwner(cid, userId, newRole) {
+    async guardLastOwner(cid, userId, newRole) {
       if (newRole === 'owner') return;
-      if (this.roleIn(userId, cid) !== 'owner') return;
-      const owners = db.prepare("SELECT COUNT(*) n FROM memberships WHERE company_id = ? AND role = 'owner'").get(cid).n;
+      if (await this.roleIn(userId, cid) !== 'owner') return;
+      const owners = (await db.prepare("SELECT COUNT(*) n FROM memberships WHERE company_id = ? AND role = 'owner'").get(cid)).n;
       if (owners <= 1) throw new AppError(409, 'last_owner', M('Il faut au moins un propriétaire.', 'Er moet minstens één eigenaar zijn.', 'A company needs at least one owner.'));
     },
     /** Platform operator: create a client company together with its owner account. */
-    createClient({ company, owner }) {
-      return tx(() => {
-        const co = svc.companies.create(company || {});
-        const m = owner?.email ? this._addMember(co.id, { ...owner, role: 'owner' }) : null;
-        return { company: svc.companies.get(co.id), owner: m };
-      });
+    async createClient({ company, owner }) {
+      const co = await svc.companies.create(company || {});
+      let m = null;
+      try {
+        if (owner?.email) m = await this._addMember(co.id, { ...owner, role: 'owner' });
+      } catch (err) { await undoCompany(co.id); throw err; }
+      return { company: await svc.companies.get(co.id), owner: m };
     },
   };
 }

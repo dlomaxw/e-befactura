@@ -12,7 +12,13 @@
     "test": "node --disable-warning=ExperimentalWarning --test test/core.test.js test/api.test.js test/accounts.test.js test/billit.test.js test/admin.test.js",
     "billit-check": "node --disable-warning=ExperimentalWarning scripts/billit-check.js",
     "create-admin": "node --disable-warning=ExperimentalWarning scripts/create-admin.js",
-    "build-site": "node scripts/build-site.js"
+    "build-site": "node scripts/build-site.js",
+    "cf:build": "node scripts/build-cf.js",
+    "cf:schema": "node -e \"require('fs').writeFileSync('migrations/0001_schema.sql','-- e-befactura schema (generated from src/db.js schemaSql)\\n'+require('./src/db').schemaSql())\"",
+    "cf:deploy": "node scripts/build-cf.js && wrangler deploy"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
 }

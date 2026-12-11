@@ -238,3 +238,17 @@ table.cmp td.c { text-align: center; }
   .step-anim.send .plane { opacity: 1; transform: none !important; animation: none !important; }
   .step-anim .inv, .anim-float, .anim-glow { animation: none !important; }
 }
+
+/* contact page: form + side cards */
+.contact-grid { grid-template-columns: 2fr 1fr; align-items: start; }
+.contact-grid > * { min-width: 0; }
+@media (max-width: 960px) { .contact-grid { grid-template-columns: 1fr; } }
+
+/* small phones (iPhone SE …) */
+@media (max-width: 420px) {
+  .site-head .wrap { gap: 8px; }
+  .head-actions { gap: 6px; }
+  .head-actions .btn { padding: 8px 12px; font-size: 14px; }
+  .site-head .logo { font-size: 17px; }
+  .site-head .logo svg { width: 26px; height: 26px; }
+}

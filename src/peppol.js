@@ -5,14 +5,16 @@
 //            (testing, or bridging with AP software that syncs a folder)
 //   http   : generic REST access point (POST UBL, poll inbox, ack). Paths/fields configurable per AP.
 'use strict';
-const fs = require('node:fs');
 const { billitAdapter } = require('./billit');
-const path = require('node:path');
 
 const secret = (v) => (typeof v === 'string' && v.startsWith('env:') ? process.env[v.slice(4)] || '' : v || '');
 const safe = (s) => String(s).replace(/[^A-Za-z0-9._-]/g, '_');
 
+// Node.js only (needs a file system): not available on Cloudflare Workers.
 function folderAdapter(dataDir) {
+  if (!dataDir) throw new Error('The folder adapter needs a local data folder (not available on this hosting).');
+  const fs = require('node:fs');
+  const path = require('node:path');
   const dir = (kind, companyId) => {
     const d = path.join(dataDir, kind, `company-${companyId}`);
     fs.mkdirSync(d, { recursive: true });

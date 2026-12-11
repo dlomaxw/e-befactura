@@ -9,23 +9,24 @@ function sign(secret, body, t = Math.floor(Date.now() / 1000)) {
   return `t=${t},v1=${crypto.createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`;
 }
 
-function createWebhooks(db) {
+function createWebhooks(db, { kick } = {}) {
+  // kick(promiseFn): how to run delivery in the background (Node: setImmediate; Workers: ctx.waitUntil)
   let timer = null;
 
-  function emit(companyId, event, data) {
-    const hooks = db.prepare('SELECT * FROM webhooks WHERE company_id = ? AND active = 1').all(companyId);
+  async function emit(companyId, event, data) {
+    const hooks = await db.prepare('SELECT * FROM webhooks WHERE company_id = ? AND active = 1').all(companyId);
     const payload = JSON.stringify({ id: crypto.randomUUID(), event, created_at: new Date().toISOString(), company_id: companyId, data });
     for (const h of hooks) {
       const evs = h.events === '*' ? null : h.events.split(',').map((s) => s.trim());
       if (evs && !evs.includes(event)) continue;
-      db.prepare("INSERT INTO webhook_deliveries (webhook_id, company_id, event, payload, next_attempt_at) VALUES (?, ?, ?, ?, datetime('now'))").run(h.id, companyId, event, payload);
+      await db.prepare("INSERT INTO webhook_deliveries (webhook_id, company_id, event, payload, next_attempt_at) VALUES (?, ?, ?, ?, datetime('now'))").run(h.id, companyId, event, payload);
     }
-    if (hooks.length) setImmediate(processQueue);
+    if (hooks.length) (kick || ((fn) => setImmediate(fn)))(processQueue);
   }
 
   async function deliver(d) {
-    const h = db.prepare('SELECT * FROM webhooks WHERE id = ?').get(d.webhook_id);
-    if (!h || !h.active) { db.prepare("UPDATE webhook_deliveries SET status = 'cancelled' WHERE id = ?").run(d.id); return; }
+    const h = await db.prepare('SELECT * FROM webhooks WHERE id = ?').get(d.webhook_id);
+    if (!h || !h.active) { await db.prepare("UPDATE webhook_deliveries SET status = 'cancelled' WHERE id = ?").run(d.id); return; }
     const attempts = d.attempts + 1;
     try {
       const res = await fetch(h.url, {
@@ -35,11 +36,11 @@ function createWebhooks(db) {
         signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      db.prepare("UPDATE webhook_deliveries SET status = 'delivered', attempts = ?, last_error = NULL WHERE id = ?").run(attempts, d.id);
+      await db.prepare("UPDATE webhook_deliveries SET status = 'delivered', attempts = ?, last_error = NULL WHERE id = ?").run(attempts, d.id);
     } catch (e) {
       const failed = attempts >= 8;
       const delayMin = Math.min(2 ** attempts, 720);
-      db.prepare(`UPDATE webhook_deliveries SET status = ?, attempts = ?, last_error = ?, next_attempt_at = datetime('now', ?) WHERE id = ?`)
+      await db.prepare(`UPDATE webhook_deliveries SET status = ?, attempts = ?, last_error = ?, next_attempt_at = datetime('now', ?) WHERE id = ?`)
         .run(failed ? 'failed' : 'pending', attempts, String(e.message).slice(0, 300), `+${delayMin} minutes`, d.id);
     }
   }
@@ -49,7 +50,7 @@ function createWebhooks(db) {
     if (running) return;
     running = true;
     try {
-      const due = db.prepare("SELECT * FROM webhook_deliveries WHERE status = 'pending' AND next_attempt_at <= datetime('now') ORDER BY id LIMIT 50").all();
+      const due = await db.prepare("SELECT * FROM webhook_deliveries WHERE status = 'pending' AND next_attempt_at <= datetime('now') ORDER BY id LIMIT 50").all();
       for (const d of due) await deliver(d);
     } finally { running = false; }
   }
