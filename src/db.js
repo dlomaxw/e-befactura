@@ -115,6 +115,9 @@ CREATE TABLE IF NOT EXISTS support_requests (
   admin_note TEXT, handled_by TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL DEFAULT (datetime('now')),
   actor TEXT, action TEXT NOT NULL, target TEXT, detail TEXT

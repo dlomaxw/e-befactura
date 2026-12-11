@@ -9,6 +9,7 @@ const { createWebhooks } = require('./webhooks');
 const { createApi } = require('./api');
 const { createAuth } = require('./auth');
 const { createAdmin } = require('./admin');
+const { housekeeping } = require('./ratelimit');
 
 let app = null; // reused across requests in the same isolate (keeps login throttling in memory)
 function getApp(env) {
@@ -16,11 +17,11 @@ function getApp(env) {
   const db = wrapD1(env.DB);
   let pending = [];
   const webhooks = createWebhooks(db, { kick: (fn) => pending.push(fn()) });
-  const svc = createService(db, { dataDir: null, webhooks });
+  const svc = createService(db, { dataDir: null, webhooks, allowPrivateOutbound: false });
   const auth = createAuth(db, svc);
   const admin = createAdmin(db, svc);
   const api = createApi(svc, { adminToken: env.ADMIN_TOKEN || null, auth, admin, allowSignup: env.ALLOW_SIGNUP !== '0' });
-  app = { d1: env.DB, api, webhooks, takePending: () => { const p = pending; pending = []; return p; } };
+  app = { d1: env.DB, db, api, webhooks, takePending: () => { const p = pending; pending = []; return p; } };
   return app;
 }
 
@@ -47,13 +48,15 @@ module.exports = {
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     const extra = { ...SECURITY, ...cors(env, request) };
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: extra });
+    if (Number(request.headers.get('Content-Length') || 0) > 25 * 1024 * 1024) return new Response('{"error":{"code":"too_large"}}', { status: 413, headers: extra });
     const a = getApp(env);
     const headers = Object.fromEntries([...request.headers].map(([k, v]) => [k.toLowerCase(), v]));
     const out = await a.api.dispatch({
       method: request.method,
       headers,
-      // Behind the Vercel proxy every visitor shares Vercel's address: add the forwarded client address to the key.
-      ip: [request.headers.get('CF-Connecting-IP') || '', (request.headers.get('X-Forwarded-For') || '').split(',')[0].trim()].filter(Boolean).join('|'),
+      // "edge|client": edge = address Cloudflare saw (cannot be forged); client = forwarded address (Vercel proxy, can be forged).
+      // Limits apply to both: per client, and a wider cap per edge address so a forged header cannot bypass them.
+      ip: `${request.headers.get('CF-Connecting-IP') || ''}|${(request.headers.get('X-Forwarded-For') || '').split(',')[0].trim().slice(0, 64)}`,
       readBody: () => request.text(),
     }, url);
     for (const p of a.takePending()) ctx.waitUntil(p);
@@ -61,6 +64,8 @@ module.exports = {
   },
 
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(getApp(env).webhooks.processQueue());
+    const a = getApp(env);
+    ctx.waitUntil(a.webhooks.processQueue());
+    if (new Date(event.scheduledTime).getUTCMinutes() < 5) ctx.waitUntil(housekeeping(a.db)); // once an hour
   },
 };

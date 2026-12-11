@@ -10,6 +10,7 @@ const { createWebhooks } = require('./webhooks');
 const { createApi } = require('./api');
 const { createAuth } = require('./auth');
 const { createAdmin } = require('./admin');
+const { housekeeping } = require('./ratelimit');
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp' };
 
@@ -26,10 +27,11 @@ function loadAdminToken(dataDir) {
 
 const argData = process.argv.find((a) => a.startsWith('--data='))?.slice(7);
 
-function createServer({ dataDir = path.resolve(argData || process.env.DATA_DIR || 'data'), dbFile, adminToken, allowSignup = process.env.ALLOW_SIGNUP !== '0' } = {}) {
+// allowPrivateOutbound: let connectors/webhooks reach localhost or private networks (local testing only).
+function createServer({ dataDir = path.resolve(argData || process.env.DATA_DIR || 'data'), dbFile, adminToken, allowSignup = process.env.ALLOW_SIGNUP !== '0', allowPrivateOutbound = process.env.ALLOW_PRIVATE_OUTBOUND === '1' } = {}) {
   const db = openDb(dbFile || path.join(dataDir, 'invoices.db'));
-  const webhooks = createWebhooks(db);
-  const svc = createService(db, { dataDir, webhooks });
+  const webhooks = createWebhooks(db, { allowPrivate: allowPrivateOutbound });
+  const svc = createService(db, { dataDir, webhooks, allowPrivateOutbound });
   const auth = createAuth(db, svc);
   const admin = createAdmin(db, svc);
   const api = createApi(svc, { adminToken: adminToken ?? loadAdminToken(dataDir), auth, admin, allowSignup });
@@ -62,7 +64,8 @@ function createServer({ dataDir = path.resolve(argData || process.env.DATA_DIR |
     fs.createReadStream(file).pipe(res);
   });
   webhooks.start();
-  server.on('close', () => { webhooks.stop(); db.close(); });
+  const hk = setInterval(() => housekeeping(db).catch(() => {}), 3600e3); hk.unref();
+  server.on('close', () => { webhooks.stop(); clearInterval(hk); db.close(); });
   return { server, svc, db, auth, admin };
 }
 

@@ -6,6 +6,7 @@ const { calculate } = require('./calc');
 const { buildUbl, parseUbl } = require('./ubl');
 const { validateDocument, validateInbound } = require('./validate');
 const { adapterFor, directoryLookup, PROVIDERS } = require('./peppol');
+const { assertSafeOutboundUrl, isAllowedEnvRef } = require('./safe-url');
 
 class AppError extends Error {
   constructor(status, code, message, details) { super(typeof message === 'string' ? message : message?.en || code); this.status = status; this.code = code; this.i18n = typeof message === 'object' ? message : null; this.details = details; }
@@ -36,7 +37,7 @@ function normalizeParty(p) {
   return o;
 }
 
-function createService(db, { dataDir, webhooks }) {
+function createService(db, { dataDir, webhooks, allowPrivateOutbound = false }) {
   const emit = async (cid, ev, data) => webhooks?.emit(cid, ev, data);
 
   // ---------- generic helpers ----------
@@ -58,6 +59,7 @@ function createService(db, { dataDir, webhooks }) {
   /** Adapter for a company; OAuth tokens refreshed by a connector are saved back into ap_config. */
   function adapter(company) {
     return adapterFor(company, dataDir, {
+      allowPrivate: allowPrivateOutbound,
       saveConfig: async (patch) => {
         const cur = await db.prepare('SELECT ap_config FROM companies WHERE id = ?').get(company.id);
         await db.prepare('UPDATE companies SET ap_config = ? WHERE id = ?').run(JSON.stringify({ ...JSON.parse(cur?.ap_config || '{}'), ...patch }), company.id);
@@ -83,9 +85,22 @@ function createService(db, { dataDir, webhooks }) {
       o.inbound_secret = crypto.randomBytes(24).toString('hex');
       return await this.get(await insert('companies', o));
     },
-    async update(id, input) {
+    async update(id, input, { allowEnvRefs = false } = {}) {
       const cur = await this.raw(id);
       if (!cur) throw notFound();
+      if (input && input.ap_config && typeof input.ap_config === 'object') {
+        for (const [k, v] of Object.entries(input.ap_config)) {
+          if (typeof v === 'string' && v.trim().startsWith('env:') && !(allowEnvRefs && isAllowedEnvRef(v))) {
+            throw new AppError(403, 'env_ref_forbidden', M(`Valeur non autorisée pour « ${k} ».`, `Waarde niet toegestaan voor "${k}".`, `Value not allowed for "${k}".`));
+          }
+        }
+        for (const k of ['base_url']) {
+          const v = input.ap_config[k];
+          if (v && !allowPrivateOutbound) {
+            try { assertSafeOutboundUrl(v); } catch (e) { throw new AppError(400, 'unsafe_url', M('Adresse du connecteur refusée (HTTPS public requis).', 'Adres van de connector geweigerd (publieke HTTPS vereist).', 'Connector address refused (public HTTPS required).')); }
+          }
+        }
+      }
       const o = normalizeParty(pick(input, COMPANY_FIELDS));
       // Choosing a provider (e-invoice box) pre-fills the connector unless a config is supplied.
       if (o.ap_provider && o.ap_provider !== cur.ap_provider && PROVIDERS[o.ap_provider] && !o.ap_config) {
@@ -302,7 +317,7 @@ function createService(db, { dataDir, webhooks }) {
       // Drafts: preview only (not legally issued)
       const d = await getRow(cid, id);
       const company = await companies.raw(cid);
-      return { ...row, ubl: buildUbl({ ...assemble(cid, d), number: d.number || 'DRAFT' }, { franchise: !!company.franchise }).xml, preview: true };
+      return { ...row, ubl: buildUbl({ ...(await assemble(cid, d)), number: d.number || 'DRAFT' }, { franchise: !!company.franchise }).xml, preview: true };
     },
 
     async createDraft(cid, input, actor) {
@@ -370,6 +385,7 @@ function createService(db, { dataDir, webhooks }) {
       // Claim the draft so two concurrent "issue" calls cannot both number it (D1 has no BEGIN/COMMIT).
       const claim = await db.prepare("UPDATE documents SET status = 'issuing' WHERE id = ? AND company_id = ? AND status = 'draft'").run(id, cid);
       if (!claim.changes) throw new AppError(409, 'not_draft', M('Déjà émis.', 'Reeds uitgereikt.', 'Already issued.'));
+      let taken = null;
       try {
         const company = await companies.raw(cid);
         const full = await assemble(cid, row);
@@ -384,6 +400,7 @@ function createService(db, { dataDir, webhooks }) {
         }
         await db.prepare('INSERT INTO sequences (company_id, series, year, last) VALUES (?, ?, ?, 0) ON CONFLICT DO NOTHING').run(cid, series, year);
         const seq = (await db.prepare('UPDATE sequences SET last = last + 1 WHERE company_id = ? AND series = ? AND year = ? RETURNING last').get(cid, series, year)).last;
+        taken = { series, year, seq };
         const number = `${series}${year}-${String(seq).padStart(6, '0')}`;
         if (row.type === 'invoice' && !full.structured_communication) full.structured_communication = B.structuredCommunicationFor(year, seq, company.ogm_prefix);
         full.number = number;
@@ -398,6 +415,8 @@ function createService(db, { dataDir, webhooks }) {
         });
         await logEvent(cid, id, 'issued', actor, { number, sha256: sha256(xml) });
       } catch (e) {
+        // No gap in the numbering: return the number if nobody took a later one meanwhile.
+        if (taken) await db.prepare('UPDATE sequences SET last = last - 1 WHERE company_id = ? AND series = ? AND year = ? AND last = ?').run(cid, taken.series, taken.year, taken.seq);
         await db.prepare("UPDATE documents SET status = 'draft' WHERE id = ? AND status = 'issuing'").run(id);
         throw e;
       }
@@ -509,12 +528,15 @@ function createService(db, { dataDir, webhooks }) {
     async markPaid(cid, id, { amount, date } = {}, actor) {
       const row = await getRow(cid, id);
       if (row.status === 'draft') throw new AppError(409, 'not_issued', M('Document non émis.', 'Document niet uitgereikt.', 'Document not issued.'));
+      if (amount != null && (!Number.isFinite(Number(amount)) || Number(amount) <= 0)) throw new AppError(400, 'invalid_amount', M('Montant invalide.', 'Ongeldig bedrag.', 'Invalid amount.'));
+      if (date != null && !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new AppError(400, 'invalid_date', M('Date invalide.', 'Ongeldige datum.', 'Invalid date.'));
       const paid = amount == null ? row.payable : Math.round((Number(row.paid_amount) + Number(amount)) * 100) / 100;
+      if (paid > row.payable + 0.004) throw new AppError(400, 'overpayment', M('Le montant dépasse le solde dû.', 'Het bedrag overschrijdt het openstaande saldo.', 'Amount exceeds the balance due.'));
       const status = paid >= row.payable - 0.004 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
       await update('documents', id, { paid_amount: paid, payment_status: status, paid_at: date || today() });
       await logEvent(cid, id, 'payment', actor, { amount: amount ?? row.payable, total_paid: paid });
       const doc = await this.get(cid, id);
-      if (status === 'paid') await emit(cid, 'invoice.paid', summary(doc));
+      if (status === 'paid') await emit(cid, row.type === 'credit_note' ? 'credit_note.paid' : 'invoice.paid', summary(doc));
       return doc;
     },
 
@@ -526,7 +548,7 @@ function createService(db, { dataDir, webhooks }) {
       }
       const company = await companies.raw(cid);
       const v = validateInbound(parsed, company);
-      const supplierKey = B.normalizeVat(parsed.seller.vat_number) || `${parsed.seller.peppol_scheme}:${parsed.seller.peppol_id}` || parsed.seller.name;
+      const supplierKey = B.normalizeVat(parsed.seller.vat_number) || (parsed.seller.peppol_id ? `${parsed.seller.peppol_scheme || ''}:${parsed.seller.peppol_id}` : '') || parsed.seller.name;
       const externalId = `${supplierKey}|${parsed.type}|${parsed.number}`;
       const dup = await db.prepare("SELECT id FROM documents WHERE company_id = ? AND direction = 'in' AND external_id = ?").get(cid, externalId);
       if (dup) return { duplicate: true, ...(await this.get(cid, dup.id)) };
@@ -582,7 +604,7 @@ function createService(db, { dataDir, webhooks }) {
 
     async attachment(cid, id, index) {
       const row = await getRow(cid, id);
-      const list = row.direction === 'in' ? row.payload.attachments : row.payload.attachments;
+      const list = row.payload.attachments;
       const a = (list || [])[Number(index)];
       if (!a?.base64) throw notFound();
       return { filename: a.filename || `attachment-${index}`, mime: a.mime || 'application/octet-stream', data: Buffer.from(a.base64, 'base64') };
@@ -619,9 +641,9 @@ function createService(db, { dataDir, webhooks }) {
   const hooks = {
     list: async (cid) => db.prepare('SELECT id, url, events, active, created_at FROM webhooks WHERE company_id = ?').all(cid),
     async create(cid, { url, events }) {
-      if (!/^https?:\/\//i.test(url || '')) throw new AppError(400, 'invalid', M('URL invalide.', 'Ongeldige URL.', 'Invalid URL.'));
+      try { assertSafeOutboundUrl(url, { allowPrivate: allowPrivateOutbound }); } catch { throw new AppError(400, 'invalid', M('URL invalide (HTTPS public requis).', 'Ongeldige URL (publieke HTTPS vereist).', 'Invalid URL (public HTTPS required).')); }
       const secret = 'whsec_' + crypto.randomBytes(24).toString('hex');
-      const id = insert('webhooks', { company_id: cid, url, secret, events: Array.isArray(events) && events.length ? events.join(',') : '*' });
+      const id = await insert('webhooks', { company_id: cid, url, secret, events: Array.isArray(events) && events.length ? events.join(',') : '*' });
       return { id, url, events: events || '*', secret };
     },
     remove: async (cid, id) => db.prepare('DELETE FROM webhooks WHERE id = ? AND company_id = ?').run(id, cid),

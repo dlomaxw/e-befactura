@@ -13,7 +13,7 @@
     "run_worker_first": ["/api/*"]
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "e-befactura-db", "database_id": "156b3b6f-ba3d-42aa-a610-49d27fe963c9", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "e-befactura-eu", "database_id": "e51e98f3-2fb4-4007-af74-bf23aff35595", "migrations_dir": "migrations" }
   ],
   "triggers": { "crons": ["*/5 * * * *"] },
   "vars": { "ALLOW_SIGNUP": "1" },

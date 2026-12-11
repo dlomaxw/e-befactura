@@ -23,7 +23,7 @@ const e = email.trim().toLowerCase();
 const file = path.join(dataDir, 'ADMIN-CREDENTIALS.txt');
 const note = `Platform admin (one-time password, change it at first login)\n${e}\n${password}\n`;
 if (toSql) {
-  // Upsert for D1: run with  npx wrangler d1 execute e-befactura-db --remote --file data/admin.sql  then delete the file.
+  // Upsert for D1: run with  npx wrangler d1 execute e-befactura-eu --remote --file data/admin.sql  then delete the file.
   const q = (v) => (v == null ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`);
   const hash = hashPassword(password);
   const sql = [

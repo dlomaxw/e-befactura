@@ -7,7 +7,8 @@
 'use strict';
 const { billitAdapter } = require('./billit');
 
-const secret = (v) => (typeof v === 'string' && v.startsWith('env:') ? process.env[v.slice(4)] || '' : v || '');
+const { assertSafeOutboundUrlAsync, resolveSecret } = require('./safe-url');
+const secret = resolveSecret; // env: only for AP_* / BILLIT_* variables
 const safe = (s) => String(s).replace(/[^A-Za-z0-9._-]/g, '_');
 
 // Node.js only (needs a file system): not available on Cloudflare Workers.
@@ -44,7 +45,7 @@ function folderAdapter(dataDir) {
 
 function get(obj, dotted) { return String(dotted || '').split('.').filter(Boolean).reduce((o, k) => (o == null ? o : o[k]), obj); }
 
-function httpAdapter(cfg) {
+function httpAdapter(cfg, { allowPrivate = false } = {}) {
   const base = String(cfg.base_url || '').replace(/\/$/, '');
   const headers = (extra = {}) => {
     const h = { Accept: 'application/json', ...extra };
@@ -56,15 +57,17 @@ function httpAdapter(cfg) {
   const url = (p, id) => base + String(p || '').replace('{id}', encodeURIComponent(id ?? ''));
   async function call(method, p, { body, contentType, id } = {}) {
     if (!base) throw new Error('Access point base_url is not configured');
+    await assertSafeOutboundUrlAsync(url(p, id), { allowPrivate }); // no internal / private targets (SSRF)
     const res = await fetch(url(p, id), {
-      method, body,
+      method, body, redirect: 'manual',
       headers: headers(contentType ? { 'Content-Type': contentType } : {}),
       signal: AbortSignal.timeout(30000),
     });
     const textBody = await res.text();
     let json = null;
     try { json = textBody ? JSON.parse(textBody) : null; } catch { /* not json */ }
-    if (!res.ok) throw new Error(`Access point HTTP ${res.status}: ${textBody.slice(0, 300)}`);
+    if (res.status >= 300 && res.status < 400) throw new Error(`Access point HTTP ${res.status}: redirects are not followed`);
+    if (!res.ok) throw new Error(`Access point HTTP ${res.status}: ${textBody.slice(0, 200)}`);
     return { json, text: textBody };
   }
   return {
@@ -132,7 +135,7 @@ function manualAdapter() {
 function adapterFor(company, dataDir, opts = {}) {
   const cfg = typeof company.ap_config === 'string' ? JSON.parse(company.ap_config || '{}') : company.ap_config || {};
   if (company.ap_adapter === 'billit') return billitAdapter(cfg, opts);
-  if (company.ap_adapter === 'http') return httpAdapter(cfg);
+  if (company.ap_adapter === 'http') return httpAdapter(cfg, opts);
   if (company.ap_adapter === 'manual') return manualAdapter();
   return folderAdapter(dataDir);
 }

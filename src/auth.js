@@ -6,6 +6,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const { AppError } = require('./service');
+const { createLimiter } = require('./ratelimit');
 
 const M = (fr, nl, en) => ({ fr, nl, en });
 const ROLES = ['owner', 'member', 'viewer'];
@@ -39,19 +40,18 @@ const isEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const tempPassword = () => crypto.randomBytes(9).toString('base64url'); // 12 chars
 
 function createAuth(db, svc) {
-  const failures = new Map(); // key -> {n, until}
-
-  function throttle(key) {
-    const f = failures.get(key);
-    if (f && f.until > Date.now()) {
-      throw new AppError(429, 'too_many_attempts', M('Trop de tentatives. Réessayez dans 15 minutes.', 'Te veel pogingen. Probeer opnieuw over 15 minuten.', 'Too many attempts. Try again in 15 minutes.'));
-    }
+  // Failed logins counted in the database: per account (10 / 15 min) and per network address (100 / 15 min).
+  const limiter = createLimiter(db);
+  const LOCK = 15 * 60;
+  const tooMany = () => new AppError(429, 'too_many_attempts', M('Trop de tentatives. Réessayez dans 15 minutes.', 'Te veel pogingen. Probeer opnieuw over 15 minuten.', 'Too many attempts. Try again in 15 minutes.'));
+  async function throttle(email, ip) {
+    const { edge } = limiter.splitIp(ip);
+    if (await limiter.peek(`login:u:${email}`, LOCK) >= 10 || await limiter.peek(`login:e:${edge}`, LOCK) >= 100) throw tooMany();
   }
-  function fail(key) {
-    const f = failures.get(key) || { n: 0, until: 0 };
-    f.n += 1;
-    if (f.n >= 10) { f.until = Date.now() + 15 * 60 * 1000; f.n = 0; }
-    failures.set(key, f);
+  async function fail(email, ip) {
+    const { edge } = limiter.splitIp(ip);
+    await limiter.hit(`login:u:${email}`, LOCK);
+    await limiter.hit(`login:e:${edge}`, LOCK);
   }
 
   async function publicUser(u) {
@@ -87,7 +87,8 @@ function createAuth(db, svc) {
     ROLES,
 
     /** Self-service registration: a new client creates its company + owner account. */
-    async signup({ email, password, name, language, company }) {
+    async signup({ email, password, name, language, company }, ip = '') {
+      await limiter.guard('signup', ip, { perClient: 5, perEdge: 40 });
       if (!company?.name) throw new AppError(400, 'invalid', M('Nom de l’entreprise requis.', 'Naam van de onderneming vereist.', 'Company name required.'));
       const e = normEmail(email);
       if (!isEmail(e)) throw new AppError(400, 'invalid_email', M('Adresse e-mail invalide.', 'Ongeldig e-mailadres.', 'Invalid e-mail address.'));
@@ -108,15 +109,13 @@ function createAuth(db, svc) {
 
     async login({ email, password }, ip = '') {
       email = normEmail(email);
-      const key = `${ip}|${email}`;
-      throttle(key);
+      await throttle(email, ip);
       const u = await db.prepare('SELECT * FROM users WHERE email = ?').get(email);
       const ok = verifyPassword(String(password || ''), u ? u.password_hash : DUMMY());
       if (!u || !ok || u.disabled) {
-        fail(key);
+        await fail(email, ip);
         throw new AppError(401, 'bad_credentials', M('E-mail ou mot de passe incorrect.', 'Onjuist e-mailadres of wachtwoord.', 'Wrong e-mail or password.'));
       }
-      failures.delete(key);
       return { token: await newSession(u.id), user: await publicUser(u) };
     },
 

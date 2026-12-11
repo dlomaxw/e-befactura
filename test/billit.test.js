@@ -52,7 +52,7 @@ let base, server, billitUrl;
 test.before(async () => {
   await new Promise((r) => billit.listen(0, '127.0.0.1', r));
   billitUrl = `http://127.0.0.1:${billit.address().port}`;
-  ({ server } = createServer({ dataDir, dbFile: ':memory:', adminToken: 'adm_b' }));
+  ({ server } = createServer({ dataDir, dbFile: ':memory:', adminToken: 'adm_b', allowPrivateOutbound: true }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}/api/v1`;
 });
@@ -173,9 +173,9 @@ test('Billit: signature helper rejects stale timestamps', () => {
 
 test('Billit: API errors are surfaced with Billit code', async () => {
   const { billitAdapter } = require('../src/billit');
-  const a = billitAdapter({ base_url: billitUrl, api_key: API_KEY, party_id: PARTY });
+  const a = billitAdapter({ base_url: billitUrl, api_key: API_KEY, party_id: PARTY }, { allowPrivate: true });
   await assert.rejects(a.send({}, {}, '<Nope/>'), /Billit HTTP 400: GenericError – Invalid UBL/);
-  const bad = billitAdapter({ base_url: billitUrl, api_key: 'wrong', party_id: PARTY });
+  const bad = billitAdapter({ base_url: billitUrl, api_key: 'wrong', party_id: PARTY }, { allowPrivate: true });
   await assert.rejects(bad.test(), /Billit HTTP 401/);
 });
 

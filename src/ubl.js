@@ -185,8 +185,8 @@ function parseUbl(xmlString) {
   let root = parse(xmlString);
   // Unwrap SBDH (StandardBusinessDocument) envelopes if present.
   if (root.name === 'StandardBusinessDocument') {
-    root = root.children.find((c) => c.name === 'Invoice' || c.name === 'CreditNote');
-    if (!root) throw new Error('No Invoice/CreditNote inside StandardBusinessDocument');
+    root = root.children.find((c) => ['Invoice', 'CreditNote', 'ApplicationResponse'].includes(c.name));
+    if (!root) throw new Error('No Invoice/CreditNote/ApplicationResponse inside StandardBusinessDocument');
   }
   if (root.name === 'ApplicationResponse') return parseApplicationResponse(root);
   if (root.name !== 'Invoice' && root.name !== 'CreditNote') throw new Error(`Unsupported document type: ${root.name}`);

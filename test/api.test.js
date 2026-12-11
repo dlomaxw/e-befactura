@@ -145,3 +145,36 @@ test('PDF attached to an invoice is embedded in the UBL; wrong files are refused
   const big = await call('POST', '/documents', { company: cid, body: { type: 'invoice', customer_id: cust.body.id, lines: line, attachments: [{ filename: 'big.pdf', mime: 'application/pdf', base64: Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(800 * 1024)]).toString('base64') }] } });
   assert.equal(big.status, 413);
 });
+
+test('security: tenants cannot read server secrets, reach internal hosts, or serve HTML from our origin', async () => {
+  const co = await call('POST', '/companies', { body: { name: 'Sec SRL', enterprise_number: '0403.170.701', vat_number: 'BE0403170701', street: 'Rue 1', city: 'Bruxelles', postal_code: '1000', country: 'BE' } });
+  const cid = co.body.id;
+  const key = (await call('POST', '/company/api-keys', { company: cid, body: { name: 'k' } })).body.key;
+  const owner = { token: key, company: cid };
+  // env: references are refused for tenants (would leak ADMIN_TOKEN etc. to an attacker URL)
+  const env = await call('PUT', '/company', { ...owner, body: { ap_adapter: 'http', ap_config: { base_url: 'https://example.com', auth_header: 'X', auth_value: 'env:ADMIN_TOKEN' } } });
+  assert.ok([403].includes(env.status), JSON.stringify(env.body));
+  // internal / non-HTTPS connector and webhook targets are refused
+  for (const url of ['http://127.0.0.1:9/x', 'https://169.254.169.254/latest', 'https://localhost/x', 'https://2130706433/']) {
+    const w = await call('POST', '/webhooks', { company: cid, body: { url } });
+    assert.equal(w.status, 400, url);
+  }
+  const ap = await call('PUT', '/company', { company: cid, body: { ap_adapter: 'http', ap_config: { base_url: 'https://10.0.0.5/api' } } });
+  assert.equal(ap.body.error.code, 'unsafe_url');
+  const ok = await call('POST', '/webhooks', { company: cid, body: { url: 'https://hooks.example.com/in' } });
+  assert.equal(ok.status, 201);
+  assert.equal(typeof ok.body.id, 'number');
+  await call('DELETE', `/webhooks/${ok.body.id}`, { company: cid });
+  // inbound attachment with an HTML type is downloaded, never rendered
+  const cust = await call('POST', '/customers', { company: cid, body: { name: 'Client SA', vat_number: 'BE0417497106', enterprise_number: '0417.497.106', street: 'Rue 2', city: 'Liège', postal_code: '4000', country: 'BE' } });
+  const inv = await call('POST', '/documents', { company: cid, body: { type: 'invoice', customer_id: cust.body.id, issue: true, lines: [{ description: 'X', quantity: 1, unit_price: 10, vat_category: 'S', vat_rate: 21 }] } });
+  const ubl = (await call('GET', `/documents/${inv.body.id}/ubl`, { company: cid })).body.replace('</cbc:DocumentCurrencyCode>',
+    '</cbc:DocumentCurrencyCode><cac:AdditionalDocumentReference><cbc:ID>a</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/html" filename="x.html">' + Buffer.from('<script>alert(1)</script>').toString('base64') + '</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>');
+  const imp = await call('POST', '/inbound/import', { company: cid, raw: ubl });
+  assert.equal(imp.status, 201, JSON.stringify(imp.body));
+  {
+    const res = await fetch(`${base}/documents/${imp.body.id}/attachments/0`, { headers: { Authorization: `Bearer ${ADMIN}`, 'X-Company-Id': String(cid) } });
+    assert.equal(res.headers.get('content-type'), 'application/octet-stream');
+    assert.match(res.headers.get('content-disposition'), /^attachment/);
+  }
+});

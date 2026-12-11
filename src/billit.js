@@ -13,9 +13,10 @@
 // Webhook : header Billit-Signature: t=<ts>,s=<hex>  with s = HMAC-SHA256(secret, `${t}.${rawBody}`)
 'use strict';
 const crypto = require('node:crypto');
+const { assertSafeOutboundUrlAsync, resolveSecret } = require('./safe-url');
 
 const BASE = { sandbox: 'https://api.sandbox.billit.be', production: 'https://api.billit.be' };
-const secret = (v) => (typeof v === 'string' && v.startsWith('env:') ? process.env[v.slice(4)] || '' : v || '');
+const secret = resolveSecret;
 
 class BillitError extends Error {
   constructor(status, body) {
@@ -37,10 +38,10 @@ class BillitError extends Error {
  * @param {object} cfg   company ap_config for Billit
  * @param {object} opts  { fetchImpl, saveConfig(patch) } — saveConfig persists refreshed OAuth tokens
  */
-function billitAdapter(cfg, { fetchImpl = fetch, saveConfig } = {}) {
+function billitAdapter(cfg, { fetchImpl = fetch, saveConfig, allowPrivate = false } = {}) {
   const environment = cfg.environment === 'production' ? 'production' : 'sandbox';
   const custom = String(cfg.base_url || '').replace(/\/$/, '');
-  const base = custom && !Object.values(BASE).includes(custom) ? custom : BASE[environment];
+  const base = (allowPrivate && custom && !Object.values(BASE).includes(custom)) ? custom : BASE[environment];
   const mode = cfg.auth_mode === 'oauth' ? 'oauth' : 'apikey';
   let accessToken = secret(cfg.access_token);
 
@@ -56,8 +57,9 @@ function billitAdapter(cfg, { fetchImpl = fetch, saveConfig } = {}) {
   async function refresh() {
     const rt = secret(cfg.refresh_token);
     if (mode !== 'oauth' || !rt || !cfg.client_id) return false;
+    await assertSafeOutboundUrlAsync(`${base}/OAuth2/token`, { allowPrivate });
     const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: rt, client_id: secret(cfg.client_id), client_secret: secret(cfg.client_secret) });
-    const res = await fetchImpl(`${base}/OAuth2/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body, signal: AbortSignal.timeout(30000) });
+    const res = await fetchImpl(`${base}/OAuth2/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body, redirect: 'manual', signal: AbortSignal.timeout(30000) });
     const j = await res.json().catch(() => null);
     if (!res.ok || !j?.access_token) throw new BillitError(res.status, j);
     accessToken = j.access_token;
@@ -72,10 +74,12 @@ function billitAdapter(cfg, { fetchImpl = fetch, saveConfig } = {}) {
   async function call(method, path, { json, retried } = {}) {
     if (mode === 'apikey' && !secret(cfg.api_key)) throw new Error('Billit API key is not configured');
     if (!secret(cfg.party_id)) throw new Error('Billit PartyID is not configured');
+    await assertSafeOutboundUrlAsync(base + path, { allowPrivate });
     const res = await fetchImpl(base + path, {
       method,
       headers: headers(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
       body: json !== undefined ? JSON.stringify(json) : undefined,
+      redirect: 'manual',
       signal: AbortSignal.timeout(60000),
     });
     const text = await res.text();
@@ -142,7 +146,8 @@ function verifyBillitSignature(rawBody, header, webhookSecret, toleranceSec = 30
   if (!header || !webhookSecret) return false;
   const parts = Object.fromEntries(String(header).split(',').map((p) => p.split('=').map((x) => x.trim())));
   if (!parts.t || !parts.s) return false;
-  if (Math.abs(now / 1000 - Number(parts.t)) > toleranceSec) return false;
+  const ts = Number(parts.t);
+  if (!Number.isFinite(ts) || Math.abs(now / 1000 - ts) > toleranceSec) return false;
   const expected = crypto.createHmac('sha256', webhookSecret).update(`${parts.t}.${rawBody}`).digest('hex');
   const a = Buffer.from(expected); const b = Buffer.from(String(parts.s).toLowerCase());
   return a.length === b.length && crypto.timingSafeEqual(a, b);

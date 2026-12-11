@@ -8,6 +8,7 @@
 const crypto = require('node:crypto');
 const { AppError } = require('./service');
 const { hashPassword } = require('./auth');
+const { createLimiter } = require('./ratelimit');
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const tempPassword = () => crypto.randomBytes(9).toString('base64url');
@@ -29,7 +30,7 @@ function createAdmin(db, svc) {
     return c;
   };
   const adminCount = async () => (await db.prepare('SELECT COUNT(*) n FROM users WHERE is_platform_admin = 1 AND disabled = 0').get()).n;
-  const recentFailures = new Map(); // ip -> [timestamps] (public password-reset requests)
+  const limiter = createLimiter(db); // public forms: per visitor and per network address, stored in the database
 
   const tokens = {
     async create({ name, expires_days }, actor) {
@@ -167,10 +168,7 @@ function createAdmin(db, svc) {
     },
     /** Public "forgot password": always the same answer (no account enumeration), rate-limited per IP. */
     async passwordReset({ email, message }, ip = '') {
-      const now = Date.now();
-      const list = (recentFailures.get(ip) || []).filter((t) => now - t < 3600e3);
-      if (list.length >= 5) throw new AppError(429, 'too_many_attempts', M('Trop de demandes. Réessayez plus tard.', 'Te veel aanvragen. Probeer later opnieuw.', 'Too many requests. Try again later.'));
-      list.push(now); recentFailures.set(ip, list);
+      await limiter.guard('pwreset', ip, { perClient: 5, perEdge: 60 });
       email = String(email || '').trim().toLowerCase();
       if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         const u = await db.prepare('SELECT id FROM users WHERE email = ?').get(email);
@@ -184,14 +182,10 @@ function createAdmin(db, svc) {
     },
     /** Public website contact form → request queue. Rate-limited per IP. */
     async contact({ name, email, company, phone, topic, message }, ip = '') {
-      const now = Date.now();
-      const key = 'contact|' + ip;
-      const list = (recentFailures.get(key) || []).filter((t) => now - t < 3600e3);
-      if (list.length >= 5) throw new AppError(429, 'too_many_attempts', M('Trop de demandes. Réessayez plus tard.', 'Te veel aanvragen. Probeer later opnieuw.', 'Too many requests. Try again later.'));
       email = String(email || '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError(400, 'invalid_email', M('Adresse e-mail invalide.', 'Ongeldig e-mailadres.', 'Invalid e-mail address.'));
       if (!message || String(message).trim().length < 5) throw new AppError(400, 'invalid', M('Écrivez votre message.', 'Schrijf uw bericht.', 'Write your message.'));
-      list.push(now); recentFailures.set(key, list);
+      await limiter.guard('contact', ip, { perClient: 5, perEdge: 100 });
       const subject = `Contact${topic ? ' – ' + String(topic).slice(0, 40) : ''}: ${String(name || '').slice(0, 80)}${company ? ' (' + String(company).slice(0, 80) + ')' : ''}`;
       const body = [message, phone ? `Tel: ${String(phone).slice(0, 40)}` : null].filter(Boolean).join('\n\n');
       await this.create({ email, type: topic === 'access_point' ? 'access_point' : 'other', subject, message: body });

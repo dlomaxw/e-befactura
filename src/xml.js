@@ -28,7 +28,11 @@ const toXml = (root) => '<?xml version="1.0" encoding="UTF-8"?>\n' + render(root
 const ENT = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 function decode(s) {
   return s.replace(/&(#x[0-9a-fA-F]+|#\d+|lt|gt|amp|quot|apos);/g, (_, e) => {
-    if (e[0] === '#') return String.fromCodePoint(e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+    if (e[0] === '#') {
+      const cp = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      if (!Number.isInteger(cp) || cp < 1 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) throw new Error('Invalid character reference');
+      return String.fromCodePoint(cp);
+    }
     return ENT[e];
   });
 }
@@ -42,6 +46,7 @@ function parse(xml) {
   let i = 0;
   const root = { name: '#root', children: [] };
   const stack = [root];
+  let elements = 0;
   const len = xml.length;
   while (i < len) {
     const lt = xml.indexOf('<', i);
@@ -78,6 +83,8 @@ function parse(xml) {
     const re = /([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
     let am;
     while ((am = re.exec(raw.slice(qname.length)))) attrs[local(am[1])] = decode(am[3] ?? am[4]);
+    if (++elements > 200000) throw new Error('Too many XML elements');
+    if (stack.length > 100) throw new Error('XML nested too deeply');
     const node = { name: local(qname), qname, attrs, children: [] };
     stack[stack.length - 1].children.push(node);
     if (!selfClose) stack.push(node);

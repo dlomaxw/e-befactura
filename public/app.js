@@ -567,7 +567,7 @@
         <ul id="atts" class="msgs" style="margin:10px 0"></ul>
         <label class="btn" style="display:inline-block;margin:0;color:var(--ink);font-size:14px">📎 ${t('attach_pdf')}<input type="file" id="attIn" accept="application/pdf,image/png,image/jpeg" multiple hidden></label></div>
       <div class="toolbar"><button class="primary" type="submit">${t('save')}</button><button type="button" id="val">${t('validate')}</button><button type="button" id="iss">${t('issue')}</button>
-        <a class="btn" href="/api/v1/documents/${d.id}/ubl" id="prev" style="display:none">XML</a><span class="sp"></span><button type="button" class="danger" id="del">${t('delete')}</button></div>
+        <button type="button" id="prev">${t('xml_preview')}</button><span class="sp"></span><button type="button" class="danger" id="del">${t('delete')}</button></div>
       </form>`);
 
     const tbody = $('#lines');
@@ -675,6 +675,7 @@
         route();
       } catch (err) { if (err.details) showValidation({ errors: err.details }); fail(err); }
     });
+    $('#prev').addEventListener('click', async () => { try { await save(); await download(`/documents/${d.id}/ubl`, `draft-${d.id}.xml`); } catch (err) { fail(err); } });
     $('#del').addEventListener('click', async () => { if (confirm(t('confirm_delete'))) { try { await api('DELETE', `/documents/${d.id}`); location.hash = '#/sales'; } catch (err) { fail(err); } } });
   }
 

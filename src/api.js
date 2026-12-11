@@ -8,6 +8,10 @@ const { EVENTS } = require('./webhooks');
 const { AppError } = require('./service');
 const { PROVIDERS } = require('./peppol');
 const { verifyBillitSignature } = require('./billit');
+const { resolveSecret } = require('./safe-url');
+
+// Downloads served from our origin: only harmless types, always as a file (no HTML/SVG executing on the site).
+const SAFE_DOWNLOAD = ['application/pdf', 'image/png', 'image/jpeg', 'text/csv', 'application/xml', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.oasis.opendocument.spreadsheet'];
 
 const MAX_BODY = 25 * 1024 * 1024;
 
@@ -58,9 +62,9 @@ function createApi(svc, { adminToken, auth, admin, allowSignup = true }) {
   }));
 
   // ---------- accounts ----------
-  r('POST', '/auth/signup', { public: true }, ({ body }) => {
+  r('POST', '/auth/signup', { public: true }, ({ body, req }) => {
     if (!allowSignup) throw new AppError(403, 'signup_disabled', { fr: 'Inscription désactivée : contactez l’administrateur.', nl: 'Registratie uitgeschakeld: contacteer de beheerder.', en: 'Sign-up disabled: contact the administrator.' });
-    return auth.signup(body);
+    return auth.signup(body, req.ip);
   });
   r('POST', '/auth/login', { public: true }, ({ body, req }) => auth.login(body, req.ip));
   r('POST', '/auth/logout', async ({ req }) => { await auth.logout(bearer(req)); return { ok: true }; });
@@ -78,7 +82,7 @@ function createApi(svc, { adminToken, auth, admin, allowSignup = true }) {
   // Access point push (inbound): authenticated by the company's inbound secret.
   r('POST', '/inbound/push/:companyId', { public: true, raw: true }, async ({ params, raw, req, url }) => {
     const company = await svc.companies.raw(Number(params.companyId));
-    const given = req.headers['x-inbound-secret'] || url.searchParams.get('secret') || '';
+    const given = req.headers['x-inbound-secret'] || '';
     if (!company || !company.inbound_secret || !safeEq(given, company.inbound_secret)) throw new AppError(401, 'unauthorized', 'Invalid inbound secret');
     const d = await svc.documents.importInbound(company.id, raw, { source: 'ap:push' });
     return { id: d.id, duplicate: !!d.duplicate, status: d.status };
@@ -88,7 +92,7 @@ function createApi(svc, { adminToken, auth, admin, allowSignup = true }) {
   r('POST', '/inbound/billit/:companyId', { public: true, raw: true }, async ({ params, raw, req }) => {
     const company = await svc.companies.raw(Number(params.companyId));
     const cfg = company ? JSON.parse(company.ap_config || '{}') : {};
-    const whSecret = String(cfg.webhook_secret || '').startsWith('env:') ? process.env[cfg.webhook_secret.slice(4)] : cfg.webhook_secret;
+    const whSecret = resolveSecret(cfg.webhook_secret);
     if (!company || company.ap_adapter !== 'billit' || !verifyBillitSignature(raw, req.headers['billit-signature'], whSecret)) throw new AppError(401, 'unauthorized', 'Invalid Billit signature');
     let payload = {};
     try { payload = JSON.parse(raw || '{}'); } catch { /* ignore */ }
@@ -140,7 +144,7 @@ function createApi(svc, { adminToken, auth, admin, allowSignup = true }) {
   r('GET', '/company', { company: true }, async ({ cid }) => ({ ...(await svc.companies.get(cid)), inbound_push_url: `/api/v1/inbound/push/${cid}` }));
   r('POST', '/company/ap/test', { company: true, owner: true }, ({ cid }) => svc.documents.testConnection(cid));
   r('GET', '/company/inbound-secret', { company: true, owner: true }, async ({ cid }) => ({ secret: (await svc.companies.raw(cid)).inbound_secret }));
-  r('PUT', '/company', { company: true, owner: true }, ({ cid, body }) => svc.companies.update(cid, body));
+  r('PUT', '/company', { company: true, owner: true }, ({ cid, body, auth: a }) => svc.companies.update(cid, body, { allowEnvRefs: a.role === 'admin' }));
   r('GET', '/company/api-keys', { company: true, owner: true }, ({ cid }) => svc.apiKeys.list(cid));
   r('POST', '/company/api-keys', { company: true, owner: true }, ({ cid, body }) => svc.apiKeys.create(cid, body.name));
   r('DELETE', '/company/api-keys/:id', { company: true, owner: true }, async ({ cid, params }) => { await svc.apiKeys.revoke(cid, Number(params.id)); return { ok: true }; });
@@ -275,8 +279,9 @@ function createApi(svc, { adminToken, auth, admin, allowSignup = true }) {
       }
       const out = await route.handler({ req, url, params, body, raw, auth, cid: auth?.companyId, actor: auth?.actor });
       if (out && out.__raw !== undefined) {
-        const dl = url.searchParams.get('download') === '1';
-        return reply(200, out.__raw, { 'Content-Type': out.type, 'Content-Disposition': `${dl ? 'attachment' : 'inline'}; filename="${String(out.filename).replace(/[^\w.\-]/g, '_')}"` });
+        const base = String(out.type || '').split(';')[0].trim().toLowerCase();
+        const type = SAFE_DOWNLOAD.includes(base) ? out.type : 'application/octet-stream';
+        return reply(200, out.__raw, { 'Content-Type': type, 'Content-Disposition': `attachment; filename="${String(out.filename).replace(/[^\w.\-]/g, '_')}"`, 'Content-Security-Policy': "default-src 'none'; sandbox", 'X-Content-Type-Options': 'nosniff' });
       }
       return reply(req.method === 'POST' && /\/(documents|customers|products|companies|webhooks|api-keys|import|signup|tokens|users|requests|push\/\d+)$/.test(url.pathname) ? 201 : 200, out ?? { ok: true });
     } catch (e) {
